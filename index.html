@@ -4612,23 +4612,33 @@
       }
 
       const panelBounds = detailPanel.getBoundingClientRect();
-      const panelLeft = panelBounds.left > 0 ? panelBounds.left : viewWidth * 0.64;
-      const gutter = clamp(viewWidth * 0.035, 32, 56);
-      detailSafeWidth = Math.max(viewWidth * 0.42, panelLeft - gutter);
-      const wideLayoutProgress = clamp((viewWidth - 820) / 620, 0, 1);
-      const bookCenterRatio = THREE.MathUtils.lerp(0.55, 0.615, wideLayoutProgress);
-      const desiredBookCenter = detailSafeWidth * bookCenterRatio;
+      const panelLeft = panelBounds.left > 0 ? panelBounds.left : viewWidth * 0.62;
+      const gutter = clamp(viewWidth * 0.03, 24, 48);
+      detailSafeWidth = Math.max(viewWidth * 0.44, panelLeft - gutter);
+      const desiredBookCenter = detailSafeWidth * 0.52;
       detailViewOffsetX = Math.max(0, viewWidth * 0.5 - desiredBookCenter);
     }
 
-    function getInspectScale() {
-      if (!activeBook || viewWidth < 820) return 0.82;
+    function getInspectScale(openAmount = 0) {
+      if (!activeBook) return viewWidth < 820 ? 0.82 : 1.05;
       const distance = Math.abs(inspectCameraPosition.z - inspectPosition.z);
       const worldHeight = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
       const pixelsPerWorld = viewHeight / Math.max(worldHeight, 0.001);
-      const estimatedBookWidth = activeBook.base.width * pixelsPerWorld * 1.16;
-      const scaleForSafeWidth = (detailSafeWidth * 0.72) / Math.max(estimatedBookWidth, 1);
-      return clamp(scaleForSafeWidth, 0.9, 1.32);
+      const safeW = viewWidth < 820 ? viewWidth * 0.92 : detailSafeWidth * 0.9;
+      const safeH = viewWidth < 820 ? viewHeight * 0.52 : viewHeight * 0.78;
+      const heightLimit = safeH / Math.max(activeBook.base.height * pixelsPerWorld, 1);
+
+      const closedWidthPx = activeBook.base.width * pixelsPerWorld * 1.14;
+      const closedScale = viewWidth < 820
+        ? clamp(Math.min((safeW * 0.78) / Math.max(closedWidthPx, 1), heightLimit), 0.58, 0.86)
+        : clamp(Math.min((detailSafeWidth * 0.68) / Math.max(closedWidthPx, 1), heightLimit), 0.88, 1.28);
+
+      const openWidthPx = activeBook.base.width * 2.08 * pixelsPerWorld;
+      const openScale = viewWidth < 820
+        ? clamp(Math.min(safeW / Math.max(openWidthPx, 1), heightLimit), 0.42, 0.78)
+        : clamp(Math.min(safeW / Math.max(openWidthPx, 1), heightLimit), 0.58, 1.18);
+
+      return lerp(closedScale, openScale, clamp(openAmount, 0, 1));
     }
 
     function applyDetailViewOffset() {
@@ -5386,7 +5396,7 @@
       );
       rig.root.rotation.set(0, -offset * 0.105, -offset * 0.018);
       rig.root.scale.setScalar(1 + focus * 0.09);
-      rig.motion.position.y = 0;
+      rig.motion.position.set(0, 0, 0);
       rig.motion.rotation.set(0, 0, 0);
       rig.frontPivot.rotation.y = 0;
       rig.pagePivots.forEach((pagePivot) => {
@@ -6256,7 +6266,7 @@
       updateDust(elapsed);
       const themeIsMoving = updateTheme(delta);
 
-      if (mode === "detail") {
+      if (mode === "detail" && activeBook) {
         if (pageDrag.active) {
           pageDrag.progressVelocity = damp(
             pageDrag.progressVelocity,
@@ -6265,8 +6275,25 @@
             delta
           );
         }
+        const detailOpen = getDetailOpenAmount();
+        const targetOpenShiftX = activeBook.base.width * 0.5 * detailOpen;
+        const targetDetailScale = getInspectScale(detailOpen);
+        const shiftSpeed = reducedMotion ? 1000 : 10.5;
+        activeBook.motion.position.x = damp(
+          activeBook.motion.position.x,
+          targetOpenShiftX,
+          shiftSpeed,
+          delta
+        );
+        const nextDetailScale = damp(
+          activeBook.root.scale.x,
+          targetDetailScale,
+          shiftSpeed,
+          delta
+        );
+        activeBook.root.scale.setScalar(nextDetailScale);
         controls.update();
-        updatePaginatedBook(activeBook, delta, getDetailOpenAmount());
+        updatePaginatedBook(activeBook, delta, detailOpen);
       }
 
       renderer.render(scene, camera);
@@ -6296,8 +6323,10 @@
         applyDetailViewOffset();
         camera.lookAt(shelfCameraTarget);
       } else if (mode === "detail" && activeBook) {
+        const detailOpen = getDetailOpenAmount();
         activeBook.root.position.copy(inspectPosition);
-        activeBook.root.scale.setScalar(getInspectScale());
+        activeBook.motion.position.x = activeBook.base.width * 0.5 * detailOpen;
+        activeBook.root.scale.setScalar(getInspectScale(detailOpen));
         transitionCameraTarget.copy(inspectCameraTarget);
         currentViewOffsetX = detailViewOffsetX;
         applyDetailViewOffset();
