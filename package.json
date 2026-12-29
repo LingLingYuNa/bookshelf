@@ -8,6 +8,6 @@
     "dev": "node scripts/local-server.js"
   },
   "dependencies": {
-    "@vercel/blob": "^2.0.0"
+    "@vercel/blob": "^2.4.0"
   }
 }

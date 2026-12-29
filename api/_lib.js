@@ -5,8 +5,50 @@ const DEFAULT_BOOK = require("../data/default-book.json");
 const BOOK_PREFIX = "working-volumes/book-";
 const UPLOAD_PREFIX = "working-volumes/uploads/";
 
+function resolveBlobAuth() {
+  if (process.env.BLOB_STORE_ID) {
+    return {
+      connected: true,
+      mode: "oidc",
+      envKey: "BLOB_STORE_ID",
+      storeId: process.env.BLOB_STORE_ID,
+      token: undefined
+    };
+  }
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    return {
+      connected: true,
+      mode: "token",
+      envKey: "BLOB_READ_WRITE_TOKEN",
+      storeId: undefined,
+      token: process.env.BLOB_READ_WRITE_TOKEN
+    };
+  }
+  // Support Custom Environment Variable Prefixes created in Vercel Storage (e.g. BOOKSHELF_STORE_ID)
+  for (const [key, val] of Object.entries(process.env)) {
+    if (!val) continue;
+    if (key.endsWith("_STORE_ID") && (key.includes("BLOB") || /^store_/i.test(val))) {
+      return { connected: true, mode: "oidc", envKey: key, storeId: val, token: undefined };
+    }
+  }
+  for (const [key, val] of Object.entries(process.env)) {
+    if (!val) continue;
+    if (key.endsWith("_READ_WRITE_TOKEN") && (key.includes("BLOB") || /^vercel_blob_rw_/i.test(val))) {
+      return { connected: true, mode: "token", envKey: key, storeId: undefined, token: val };
+    }
+  }
+  return { connected: false, mode: null, envKey: null, storeId: undefined, token: undefined };
+}
+
+function getBlobSdkAuthOptions() {
+  const auth = resolveBlobAuth();
+  if (auth.storeId) return { storeId: auth.storeId };
+  if (auth.token) return { token: auth.token };
+  return {};
+}
+
 function hasBlobConfig() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+  return resolveBlobAuth().connected;
 }
 
 function isAuthRequired() {
@@ -83,7 +125,7 @@ function getDefaultBookClone() {
 
 async function listBookBlobs() {
   const { list } = await getBlobSdk();
-  const { blobs } = await list({ prefix: BOOK_PREFIX });
+  const { blobs } = await list({ prefix: BOOK_PREFIX, ...getBlobSdkAuthOptions() });
   // Sort newest first by pathname / uploadedAt
   return (blobs || []).sort((a, b) => {
     const ta = new Date(a.uploadedAt || 0).getTime();
@@ -138,6 +180,7 @@ async function writeBookToBlob(payload) {
     throw err;
   }
   const { put, del } = await getBlobSdk();
+  const authOpts = getBlobSdkAuthOptions();
   const nowMs = Date.now();
   const data = Object.assign({}, payload, {
     schemaVersion: 2,
@@ -147,7 +190,8 @@ async function writeBookToBlob(payload) {
   await put(pathname, JSON.stringify(data), {
     access: "public",
     contentType: "application/json; charset=utf-8",
-    addRandomSuffix: false
+    addRandomSuffix: false,
+    ...authOpts
   });
 
   // Clean up previous book JSON blobs to prevent stale reads and save storage
@@ -155,7 +199,7 @@ async function writeBookToBlob(payload) {
     const blobs = await listBookBlobs();
     const staleUrls = blobs.filter((b) => b.pathname !== pathname).map((b) => b.url);
     if (staleUrls.length > 0) {
-      await del(staleUrls);
+      await del(staleUrls, authOpts);
     }
   } catch (_) {
     // Non-fatal cleanup error
@@ -208,7 +252,8 @@ async function uploadImageToBlob(dataUrl, filename = "asset") {
   const blob = await put(uniqueName, parsed.buffer, {
     access: "public",
     contentType: parsed.contentType,
-    addRandomSuffix: false
+    addRandomSuffix: false,
+    ...getBlobSdkAuthOptions()
   });
   return {
     url: blob.url,
@@ -219,6 +264,7 @@ async function uploadImageToBlob(dataUrl, filename = "asset") {
 
 module.exports = {
   DEFAULT_BOOK,
+  resolveBlobAuth,
   hasBlobConfig,
   isAuthRequired,
   verifyPassword,
