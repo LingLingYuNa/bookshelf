@@ -3178,27 +3178,162 @@
     }
 
 
+    function drawGutterShade(ctx, side, w, h) {
+      const shade = side === "left"
+        ? ctx.createLinearGradient(w * 0.935, 0, w, 0)
+        : ctx.createLinearGradient(0, 0, w * 0.065, 0);
+      if (side === "left") {
+        shade.addColorStop(0, "rgba(0,0,0,0)");
+        shade.addColorStop(1, "rgba(0,0,0,0.065)");
+      } else {
+        shade.addColorStop(0, "rgba(0,0,0,0.065)");
+        shade.addColorStop(1, "rgba(0,0,0,0)");
+      }
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    function drawSpreadHalf(ctx, img, side, canvasW, canvasH, fit = "cover") {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvasW, canvasH);
+      const spreadW = canvasW * 2;
+      const spreadH = canvasH;
+      const iw = img.naturalWidth || img.width || 1;
+      const ih = img.naturalHeight || img.height || 1;
+      const scale = fit === "contain"
+        ? Math.min(spreadW / iw, spreadH / ih)
+        : Math.max(spreadW / iw, spreadH / ih);
+      const dw = iw * scale;
+      const dh = ih * scale;
+      const dx = (spreadW - dw) * 0.5 - (side === "right" ? canvasW : 0);
+      const dy = (spreadH - dh) * 0.5;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, dx, dy, dw, dh);
+      drawGutterShade(ctx, side, canvasW, canvasH);
+    }
+
+    function drawFullBleedPageImage(ctx, img, side, canvasW, canvasH, fit = "cover", caption = "") {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvasW, canvasH);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      drawImageFitted(ctx, img, 0, 0, canvasW, canvasH, fit);
+      drawGutterShade(ctx, side, canvasW, canvasH);
+      if (caption && caption.trim()) {
+        const barH = Math.round(canvasH * 0.09);
+        const grad = ctx.createLinearGradient(0, canvasH - barH * 1.4, 0, canvasH);
+        grad.addColorStop(0, "rgba(0,0,0,0)");
+        grad.addColorStop(1, "rgba(0,0,0,0.52)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, canvasH - barH * 1.4, canvasW, barH * 1.4);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = '400 28px "Iowan Old Style", Baskerville, Georgia, serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(caption.trim().slice(0, 56), 44, canvasH - 36);
+      }
+    }
+
+    function makeFrontEndpaperArtTexture(book) {
+      const spread0 = Array.isArray(book.spreads) ? book.spreads[0] : null;
+      if (!spread0) return null;
+
+      let img = null;
+      let mode = null;
+      let fit = "cover";
+      if (spread0.mode === "spread-image" && spread0.spreadImage) {
+        img = imageCache.get(spread0.spreadImage) || null;
+        mode = "spread";
+        fit = spread0.imageFit || "cover";
+      } else if (spread0.leftImage) {
+        img = imageCache.get(spread0.leftImage) || null;
+        mode = "single";
+        fit = spread0.leftFit || "cover";
+      }
+      if (!img) return null;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 1536;
+      const ctx = canvas.getContext("2d");
+      if (mode === "spread") {
+        drawSpreadHalf(ctx, img, "left", canvas.width, canvas.height, fit);
+      } else {
+        drawFullBleedPageImage(ctx, img, "left", canvas.width, canvas.height, fit, "");
+      }
+      const texture = configureCanvasTexture(new THREE.CanvasTexture(canvas), {
+        anisotropy: 16
+      });
+      texture.name = `${book.id}-front-endpaper-art`;
+      texture.userData = { isArtwork: true };
+      return texture;
+    }
+
     function makeInteriorPageTextures(book) {
-      const pageCount = 8;
+      const pageCount = 9;
       const inkColor = new THREE.Color(book.color).lerp(new THREE.Color(0x211b16), 0.62);
       const ink = `#${inkColor.getHexString()}`;
       const customPages = Array.isArray(book.pages) ? book.pages : [];
+      const customSpreads = Array.isArray(book.spreads) ? book.spreads : [];
 
       return Array.from({ length: pageCount }, (_, pageIndex) => {
+        // Real open-book mapping:
+        // Spread 0: Left = frontEndpaper, Right = pageIndex 0
+        // Spread 1: Left = pageIndex 1,   Right = pageIndex 2
+        // Spread 2: Left = pageIndex 3,   Right = pageIndex 4
+        // Spread 3: Left = pageIndex 5,   Right = pageIndex 6
+        // Spread 4: Left = pageIndex 7,   Right = pageIndex 8
+        const spreadIdx = Math.floor((pageIndex + 1) / 2);
+        const side = pageIndex % 2 === 0 ? "right" : "left";
+        const spreadCfg = customSpreads[spreadIdx] || null;
+        const spreadImg = spreadCfg && spreadCfg.mode === "spread-image" && spreadCfg.spreadImage
+          ? imageCache.get(spreadCfg.spreadImage)
+          : null;
+
         const pageData = customPages[pageIndex] || { mode: "auto" };
-        const loadedPageImg = pageData.mode === "image" && pageData.image
+        const loadedPageImg = !spreadImg && pageData.mode === "image" && pageData.image
           ? imageCache.get(pageData.image)
           : null;
+
+        // Full-bleed high-res artwork path (double-page spread half OR full-bleed single page image)
+        if (spreadImg || loadedPageImg) {
+          const canvas = document.createElement("canvas");
+          canvas.width = 1024;
+          canvas.height = 1536;
+          const ctx = canvas.getContext("2d");
+          if (spreadImg) {
+            drawSpreadHalf(ctx, spreadImg, side, canvas.width, canvas.height, spreadCfg.imageFit || "cover");
+          } else {
+            drawFullBleedPageImage(ctx, loadedPageImg, side, canvas.width, canvas.height, pageData.imageFit || "cover", pageData.caption || "");
+          }
+          const texture = configureCanvasTexture(new THREE.CanvasTexture(canvas), {
+            anisotropy: 16
+          });
+          texture.name = `${book.id}-interior-page-${pageIndex + 1}`;
+          texture.userData = { isArtwork: true };
+          return texture;
+        }
+
         const canvas = document.createElement("canvas");
         const logicalWidth = 512;
         const logicalHeight = 768;
-        const scale = loadedPageImg ? 1 : 0.75;
-        canvas.width = Math.round(logicalWidth * scale);
-        canvas.height = Math.round(logicalHeight * scale);
+        canvas.width = 384;
+        canvas.height = 576;
         const ctx = canvas.getContext("2d");
-        if (scale !== 1) ctx.scale(scale, scale);
+        ctx.scale(0.75, 0.75);
         const random = seededRandom(hashSeed(`${book.id}-leaf-${pageIndex}`) + book.seed);
         drawPaperSurface(ctx, logicalWidth, logicalHeight, random);
+
+        // Page 9 (index 8) defaults to clean blank paper if unedited
+        if (pageIndex === 8 && pageData.mode === "auto") {
+          const texture = configureCanvasTexture(new THREE.CanvasTexture(canvas), {
+            anisotropy: 16
+          });
+          texture.name = `${book.id}-interior-page-9`;
+          return texture;
+        }
+
         ctx.fillStyle = ink;
         ctx.strokeStyle = ink;
         ctx.textAlign = "left";
@@ -3214,24 +3349,7 @@
         ctx.fillRect(48, 64, logicalWidth - 96, 1);
         ctx.globalAlpha = 1;
 
-        if (loadedPageImg) {
-          const hasCaption = Boolean(pageData.caption && pageData.caption.trim());
-          const imgX = 48;
-          const imgY = 86;
-          const imgW = logicalWidth - 96;
-          const imgH = hasCaption ? 548 : 614;
-          drawImageFitted(ctx, loadedPageImg, imgX, imgY, imgW, imgH, pageData.imageFit || "cover");
-          ctx.globalAlpha = 0.22;
-          ctx.strokeRect(imgX, imgY, imgW, imgH);
-          ctx.globalAlpha = 1;
-          if (hasCaption) {
-            ctx.globalAlpha = 0.68;
-            ctx.font = '400 17px "Iowan Old Style", Baskerville, Georgia, serif';
-            ctx.letterSpacing = "0px";
-            drawWrappedCanvasText(ctx, pageData.caption.trim(), 48, 666, 40, 24, 2);
-            ctx.globalAlpha = 1;
-          }
-        } else if (pageData.mode === "custom-text" && (pageData.eyebrow || pageData.title || pageData.body)) {
+        if (pageData.mode === "custom-text" && (pageData.eyebrow || pageData.title || pageData.body)) {
           if (pageData.eyebrow) {
             ctx.font = '500 11px Inter, "Helvetica Neue", Arial, sans-serif';
             ctx.letterSpacing = "2px";
@@ -3889,6 +4007,21 @@
         side: THREE.DoubleSide,
         transparent: true
       });
+      const frontEndpaperArtTexture = makeFrontEndpaperArtTexture(book);
+      const frontEndpaperMaterial = frontEndpaperArtTexture
+        ? new THREE.MeshPhysicalMaterial({
+            color: 0xffffff,
+            map: frontEndpaperArtTexture,
+            bumpMap: paperFaceTexture,
+            bumpScale: 0.0005,
+            roughness: 0.88,
+            metalness: 0,
+            sheen: 0.015,
+            sheenRoughness: 1,
+            side: THREE.DoubleSide,
+            transparent: true
+          })
+        : endpaperMaterial;
       const foreEdgeMaterial = new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
         map: pageEdgeTextures.fore,
@@ -3928,8 +4061,14 @@
         const material = createFadeMaterial(shared.pageSheet);
         material.map = texture;
         material.bumpMap = paperFaceTexture;
-        material.bumpScale = 0.0012;
-        material.roughness = 0.96;
+        if (texture.userData?.isArtwork) {
+          material.color.setHex(0xffffff);
+          material.bumpScale = 0.0005;
+          material.roughness = 0.88;
+        } else {
+          material.bumpScale = 0.0012;
+          material.roughness = 0.96;
+        }
         material.side = THREE.FrontSide;
         material.needsUpdate = true;
         return material;
@@ -4105,7 +4244,7 @@
 
       const frontEndpaper = createMesh(
         endpaperGeometry,
-        endpaperMaterial,
+        frontEndpaperMaterial,
         `${book.id}-front-endpaper`,
         false,
         true
@@ -4141,7 +4280,7 @@
         const leafOrder = 5 - pageIndex;
         const frontPageMaterial = leafOrder < 4
           ? interiorPageMaterials[leafOrder * 2]
-          : blankPageMaterial;
+          : (leafOrder === 4 ? interiorPageMaterials[8] : blankPageMaterial);
         const backPageMaterial = leafOrder < 4
           ? interiorPageMaterials[leafOrder * 2 + 1]
           : blankPageMaterial;
@@ -4417,6 +4556,7 @@
           backArt,
           backFoilArt,
           endpaperMaterial,
+          ...(frontEndpaperMaterial !== endpaperMaterial ? [frontEndpaperMaterial] : []),
           foreEdgeMaterial,
           headTailEdgeMaterial,
           grooveMaterial,
@@ -4436,6 +4576,7 @@
           backArt,
           backFoilArt,
           endpaperMaterial,
+          ...(frontEndpaperMaterial !== endpaperMaterial ? [frontEndpaperMaterial] : []),
           foreEdgeMaterial,
           headTailEdgeMaterial,
           grooveMaterial,
@@ -6310,6 +6451,10 @@
         if (book.backCoverImage) urls.add(book.backCoverImage);
         (book.pages || []).forEach((p) => {
           if (p.mode === "image" && p.image) urls.add(p.image);
+        });
+        (book.spreads || []).forEach((sp) => {
+          if (sp.spreadImage) urls.add(sp.spreadImage);
+          if (sp.leftImage) urls.add(sp.leftImage);
         });
       });
       await Promise.all([...urls].map((u) => loadDecodedImage(u)));

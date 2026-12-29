@@ -598,10 +598,65 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 12px;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
       font-size: 13px;
       font-weight: 600;
+      color: var(--ink);
+    }
+
+    .spread-mode-pills {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .spread-mode-pill {
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
       color: var(--ink-soft);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .spread-mode-pill.is-active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .dropzone--spread {
+      aspect-ratio: 4 / 3;
+      max-height: 360px;
+      width: 100%;
+      background: #ffffff;
+    }
+
+    .dropzone--spread.has-image img {
+      object-fit: cover;
+    }
+
+    .dropzone--spread.is-contain img {
+      object-fit: contain;
+    }
+
+    .spread-gutter-guide {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      transform: translateX(-50%);
+      border-left: 1.5px dashed rgba(200, 112, 70, 0.72);
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.28);
+      pointer-events: none;
+      z-index: 2;
     }
 
     .spread-pages {
@@ -1170,7 +1225,7 @@
 
           <div class="subtabs">
             <button class="subtab ${state.activeSubtab === "cover" ? "is-active" : ""}" data-subtab="cover" type="button">封面與基本資料</button>
-            <button class="subtab ${state.activeSubtab === "pages" ? "is-active" : ""}" data-subtab="pages" type="button">8 頁內頁編輯</button>
+            <button class="subtab ${state.activeSubtab === "pages" ? "is-active" : ""}" data-subtab="pages" type="button">內頁與跨頁編輯（5 跨頁）</button>
             <button class="subtab ${state.activeSubtab === "palette" ? "is-active" : ""}" data-subtab="palette" type="button">單冊展廳配色</button>
           </div>
 
@@ -1433,65 +1488,197 @@
       }
 
       function renderVolumePagesSubtab(host, book) {
-        const spreads = [
-          { title: "跨頁 1（第 1 頁 扉頁 · 第 2 頁 第一章）", indices: [0, 1] },
-          { title: "跨頁 2（第 3 頁 圖版一 · 第 4 頁 第二章）", indices: [2, 3] },
-          { title: "跨頁 3（第 5 頁 筆記頁 · 第 6 頁 第三章）", indices: [4, 5] },
-          { title: "跨頁 4（第 7 頁 圖版二 · 第 8 頁 版權頁）", indices: [6, 7] }
+        if (!Array.isArray(book.spreads)) book.spreads = [];
+        if (!Array.isArray(book.pages)) book.pages = [];
+        for (let i = 0; i < 5; i += 1) book.spreads[i] = Store.normalizeSpread(book.spreads[i]);
+        for (let i = 0; i < 9; i += 1) book.pages[i] = Store.normalizePage(book.pages[i]);
+
+        // True open-book left/right pairing matching 3D leaves:
+        // Spread 0: Left = frontEndpaper (leftIdx: null), Right = pages[0]
+        // Spread 1: Left = pages[1], Right = pages[2]
+        // Spread 2: Left = pages[3], Right = pages[4]
+        // Spread 3: Left = pages[5], Right = pages[6]
+        // Spread 4: Left = pages[7], Right = pages[8]
+        const spreadDefs = [
+          { idx: 0, title: "跨頁 1（翻開封面首頁：封面內頁 ＋ 第 1 頁）", leftIdx: null, rightIdx: 0 },
+          { idx: 1, title: "跨頁 2（第 2 頁 ＋ 第 3 頁）", leftIdx: 1, rightIdx: 2 },
+          { idx: 2, title: "跨頁 3（第 4 頁 ＋ 第 5 頁）", leftIdx: 3, rightIdx: 4 },
+          { idx: 3, title: "跨頁 4（第 6 頁 ＋ 第 7 頁）", leftIdx: 5, rightIdx: 6 },
+          { idx: 4, title: "跨頁 5（第 8 頁 ＋ 第 9 頁）", leftIdx: 7, rightIdx: 8 }
         ];
 
-        host.innerHTML = spreads.map((sp) => `
-          <div class="spread-card">
-            <div class="spread-card__head">
-              <span>${sp.title}</span>
-            </div>
-            <div class="spread-pages">
-              ${sp.indices.map((pi) => {
-                const p = book.pages[pi] || Store.normalizePage(null);
-                book.pages[pi] = p;
-                return `
-                  <div class="page-box" data-page-idx="${pi}">
-                    <div class="page-box__head">
-                      <strong>第 ${pi + 1} 頁</strong>
-                      <select data-page-mode="${pi}">
-                        <option value="auto" ${p.mode === "auto" ? "selected" : ""}>預設自動排版</option>
-                        <option value="custom-text" ${p.mode === "custom-text" ? "selected" : ""}>自訂文字頁</option>
-                        <option value="image" ${p.mode === "image" ? "selected" : ""}>圖片插頁</option>
-                      </select>
-                    </div>
-                    ${p.mode === "auto" ? `
-                      <div style="font-size:12px;color:var(--ink-soft);line-height:1.6;padding:6px 0;">
-                        目前採用預設經典排版（依據書名、章節與幾何圖騰自動繪製）。切換模式可改為自訂文字或全頁照片插圖。
-                      </div>
-                    ` : p.mode === "custom-text" ? `
-                      <div class="field"><label>眉標（Eyebrow）</label><input type="text" data-pf="eyebrow" data-pi="${pi}" value="${escapeHtml(p.eyebrow)}" placeholder="例：CHAPTER 01 / NOTES"></div>
-                      <div class="field"><label>大標題（Title）</label><input type="text" data-pf="title" data-pi="${pi}" value="${escapeHtml(p.title)}" placeholder="頁面主標題"></div>
-                      <div class="field"><label>內文（Body）</label><textarea data-pf="body" data-pi="${pi}" placeholder="輸入要印製於書頁上的文字內容…">${escapeHtml(p.body)}</textarea></div>
-                    ` : `
-                      <div class="dropzone dropzone--wide" data-page-dz="${pi}" style="min-height:160px;">
-                        ${p.image ? `<img src="${escapeHtml(p.image)}" alt="第 ${pi + 1} 頁插圖">` : ""}
-                        <div class="dropzone__overlay">${p.image ? "點擊或拖曳更換書頁圖片" : "拖曳或點擊上傳書頁插圖"}</div>
-                      </div>
-                      <div class="grid-2">
-                        <div class="field">
-                          <label>縮放方式</label>
-                          <select data-pf="imageFit" data-pi="${pi}">
-                            <option value="cover" ${p.imageFit !== "contain" ? "selected" : ""}>滿版裁切 (Cover)</option>
-                            <option value="contain" ${p.imageFit === "contain" ? "selected" : ""}>完整顯示 (Contain)</option>
-                          </select>
-                        </div>
-                        <div class="field">
-                          <label>圖片說明（Caption）</label>
-                          <input type="text" data-pf="caption" data-pi="${pi}" value="${escapeHtml(p.caption)}" placeholder="選填圖說">
-                        </div>
-                      </div>
-                    `}
+        function renderPageBox(pi, label) {
+          const p = book.pages[pi];
+          return `
+            <div class="page-box" data-page-idx="${pi}">
+              <div class="page-box__head">
+                <strong>${label}</strong>
+                <select data-page-mode="${pi}">
+                  <option value="auto" ${p.mode === "auto" ? "selected" : ""}>預設自動排版</option>
+                  <option value="image" ${p.mode === "image" ? "selected" : ""}>滿版圖片（無頁眉邊框）</option>
+                  <option value="custom-text" ${p.mode === "custom-text" ? "selected" : ""}>自訂文字頁</option>
+                </select>
+              </div>
+              ${p.mode === "auto" ? `
+                <div style="font-size:12px;color:var(--ink-soft);line-height:1.6;padding:6px 0;">
+                  採用經典預設排版${pi === 8 ? "（純淨空白紙頁）" : ""}；切換為「滿版圖片」即可無邊距、無頁碼全頁展示圖片。
+                </div>
+              ` : p.mode === "custom-text" ? `
+                <div class="field"><label>眉標（Eyebrow）</label><input type="text" data-pf="eyebrow" data-pi="${pi}" value="${escapeHtml(p.eyebrow)}" placeholder="例：CHAPTER 01 / NOTES"></div>
+                <div class="field"><label>大標題（Title）</label><input type="text" data-pf="title" data-pi="${pi}" value="${escapeHtml(p.title)}" placeholder="頁面主標題"></div>
+                <div class="field"><label>內文（Body）</label><textarea data-pf="body" data-pi="${pi}" placeholder="輸入要印製於書頁上的文字內容…">${escapeHtml(p.body)}</textarea></div>
+              ` : `
+                <div class="dropzone dropzone--wide" data-page-dz="${pi}" style="min-height:180px;background:#ffffff;">
+                  ${p.image ? `<img src="${escapeHtml(p.image)}" alt="${label}" style="object-fit:${p.imageFit === "contain" ? "contain" : "cover"};">` : ""}
+                  <div class="dropzone__overlay">${p.image ? "點擊或拖曳更換滿版圖片" : "拖曳或點擊上傳單頁滿版圖片"}</div>
+                </div>
+                <div class="grid-2">
+                  <div class="field">
+                    <label>縮放方式</label>
+                    <select data-pf="imageFit" data-pi="${pi}">
+                      <option value="cover" ${p.imageFit !== "contain" ? "selected" : ""}>滿版填滿 (Cover)</option>
+                      <option value="contain" ${p.imageFit === "contain" ? "selected" : ""}>完整保留不裁切 (Contain)</option>
+                    </select>
                   </div>
-                `;
-              }).join("")}
+                  <div class="field">
+                    <label>底部圖說（留空則純淨滿版）</label>
+                    <input type="text" data-pf="caption" data-pi="${pi}" value="${escapeHtml(p.caption)}" placeholder="留空即完全無文字">
+                  </div>
+                </div>
+              `}
+            </div>
+          `;
+        }
+
+        function renderEndpaperLeftBox(sp) {
+          return `
+            <div class="page-box">
+              <div class="page-box__head">
+                <strong>左頁 · 封面內頁（Endpaper）</strong>
+                ${sp.leftImage ? `<button class="btn btn--sm btn--danger" data-clear-endpaper="0" type="button">改回預設襯紙</button>` : `<span style="font-size:11px;color:var(--ink-soft);">預設襯紙</span>`}
+              </div>
+              <div class="dropzone dropzone--wide" data-endpaper-dz="0" style="min-height:180px;background:${sp.leftImage ? "#ffffff" : "var(--surface)"};">
+                ${sp.leftImage ? `<img src="${escapeHtml(sp.leftImage)}" alt="封面內頁圖片" style="object-fit:${sp.leftFit === "contain" ? "contain" : "cover"};">` : ""}
+                <div class="dropzone__overlay">${sp.leftImage ? "點擊或拖曳更換左頁滿版圖片" : "拖曳或點擊上傳左頁滿版圖片（留空用預設襯紙）"}</div>
+              </div>
+              ${sp.leftImage ? `
+                <div class="field">
+                  <label>縮放方式</label>
+                  <select data-endpaper-fit="0">
+                    <option value="cover" ${sp.leftFit !== "contain" ? "selected" : ""}>滿版填滿 (Cover)</option>
+                    <option value="contain" ${sp.leftFit === "contain" ? "selected" : ""}>完整保留不裁切 (Contain)</option>
+                  </select>
+                </div>
+              ` : ""}
+            </div>
+          `;
+        }
+
+        host.innerHTML = `
+          <div class="card" style="padding:12px 16px;margin-bottom:16px;background:rgba(200,112,70,0.09);border-color:rgba(200,112,70,0.32);">
+            <div style="font-size:12.5px;line-height:1.65;color:var(--ink);">
+              <strong>滿版作品集跨頁模式：</strong>選擇「<strong>全幅跨頁大圖</strong>」上傳一張橫式圖片，系統會以高解析度自動無縫對切到左右兩頁（零邊距、無頁眉、無頁碼、純白原色呈現），中央虛線即為書脊中線位置。
             </div>
           </div>
-        `).join("");
+          ${spreadDefs.map((def) => {
+            const sp = book.spreads[def.idx];
+            const isSpread = sp.mode === "spread-image";
+            return `
+              <div class="spread-card">
+                <div class="spread-card__head">
+                  <span>${def.title}</span>
+                  <div class="spread-mode-pills">
+                    <button class="spread-mode-pill ${isSpread ? "is-active" : ""}" data-sp-mode="spread-image" data-sp-idx="${def.idx}" type="button">全幅跨頁大圖</button>
+                    <button class="spread-mode-pill ${!isSpread ? "is-active" : ""}" data-sp-mode="single" data-sp-idx="${def.idx}" type="button">左右頁分開編輯</button>
+                  </div>
+                </div>
+                ${isSpread ? `
+                  <div style="display:flex;flex-direction:column;gap:12px;">
+                    <div class="dropzone dropzone--spread ${sp.spreadImage ? "has-image" : ""} ${sp.imageFit === "contain" ? "is-contain" : ""}" data-spread-dz="${def.idx}">
+                      ${sp.spreadImage ? `<img src="${escapeHtml(sp.spreadImage)}" alt="${def.title}">` : ""}
+                      <div class="spread-gutter-guide" aria-hidden="true"></div>
+                      <div class="dropzone__overlay">${sp.spreadImage ? "點擊或拖曳更換全幅跨頁圖（中央虛線為書脊對折線）" : "拖曳或點擊上傳橫式跨頁大圖（自動無縫填滿左右兩頁）"}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                      <div class="field" style="min-width:220px;">
+                        <label>跨頁縮放方式</label>
+                        <select data-sp-fit="${def.idx}">
+                          <option value="cover" ${sp.imageFit !== "contain" ? "selected" : ""}>滿版填滿無留白 (Cover)</option>
+                          <option value="contain" ${sp.imageFit === "contain" ? "selected" : ""}>完整保留不裁切 (Contain · 白底)</option>
+                        </select>
+                      </div>
+                      ${sp.spreadImage ? `<button class="btn btn--sm btn--danger" data-clear-spread="${def.idx}" type="button">清除此跨頁圖片</button>` : ""}
+                    </div>
+                  </div>
+                ` : `
+                  <div class="spread-pages">
+                    ${def.leftIdx === null ? renderEndpaperLeftBox(sp) : renderPageBox(def.leftIdx, `左頁 · 第 ${def.leftIdx + 1} 頁`)}
+                    ${renderPageBox(def.rightIdx, `右頁 · 第 ${def.rightIdx + 1} 頁`)}
+                  </div>
+                `}
+              </div>
+            `;
+          }).join("")}
+        `;
+
+        host.querySelectorAll("[data-sp-mode]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.spIdx);
+            book.spreads[idx].mode = btn.dataset.spMode;
+            markDirty(true);
+            renderVolumePagesSubtab(host, book);
+          });
+        });
+
+        host.querySelectorAll("[data-spread-dz]").forEach((dz) => {
+          const idx = Number(dz.dataset.spreadDz);
+          wireDropzone(dz, "spread", (url) => {
+            book.spreads[idx].spreadImage = url;
+            book.spreads[idx].mode = "spread-image";
+            renderVolumePagesSubtab(host, book);
+          });
+        });
+
+        host.querySelectorAll("[data-sp-fit]").forEach((sel) => {
+          sel.addEventListener("change", () => {
+            const idx = Number(sel.dataset.spFit);
+            book.spreads[idx].imageFit = sel.value;
+            markDirty(true);
+            renderVolumePagesSubtab(host, book);
+          });
+        });
+
+        host.querySelectorAll("[data-clear-spread]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.clearSpread);
+            book.spreads[idx].spreadImage = "";
+            markDirty(true);
+            renderVolumePagesSubtab(host, book);
+          });
+        });
+
+        host.querySelectorAll("[data-endpaper-dz]").forEach((dz) => {
+          wireDropzone(dz, "page", (url) => {
+            book.spreads[0].leftImage = url;
+            renderVolumePagesSubtab(host, book);
+          });
+        });
+
+        host.querySelectorAll("[data-endpaper-fit]").forEach((sel) => {
+          sel.addEventListener("change", () => {
+            book.spreads[0].leftFit = sel.value;
+            markDirty(true);
+            renderVolumePagesSubtab(host, book);
+          });
+        });
+
+        host.querySelectorAll("[data-clear-endpaper]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            book.spreads[0].leftImage = "";
+            markDirty(true);
+            renderVolumePagesSubtab(host, book);
+          });
+        });
 
         host.querySelectorAll("[data-page-mode]").forEach((sel) => {
           sel.addEventListener("change", (e) => {
@@ -1509,6 +1696,7 @@
             const field = el.dataset.pf;
             book.pages[pi][field] = el.value;
             markDirty(true);
+            if (field === "imageFit") renderVolumePagesSubtab(host, book);
           });
         });
 

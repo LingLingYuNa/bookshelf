@@ -26,23 +26,23 @@
   const COMPRESSION_PRESETS = {
     standard: {
       label: "標準畫質",
-      quality: 0.84,
-      maxEdge: { cover: 1400, back: 1400, page: 1400, bg: 2000, wood: 1600, default: 1600 }
+      quality: 0.86,
+      maxEdge: { cover: 1400, back: 1400, page: 1600, spread: 2400, bg: 2000, wood: 1600, default: 1600 }
     },
     high: {
       label: "高畫質",
-      quality: 0.92,
-      maxEdge: { cover: 2000, back: 2000, page: 2000, bg: 2600, wood: 2000, default: 2200 }
+      quality: 0.93,
+      maxEdge: { cover: 2000, back: 2000, page: 2200, spread: 3200, bg: 2600, wood: 2000, default: 2200 }
     },
     light: {
       label: "極致輕量",
-      quality: 0.72,
-      maxEdge: { cover: 1000, back: 1000, page: 1000, bg: 1440, wood: 1200, default: 1200 }
+      quality: 0.74,
+      maxEdge: { cover: 1000, back: 1000, page: 1200, spread: 1800, bg: 1440, wood: 1200, default: 1200 }
     },
     off: {
       label: "關閉壓縮",
       quality: 1,
-      maxEdge: { cover: 0, back: 0, page: 0, bg: 0, wood: 0, default: 0 }
+      maxEdge: { cover: 0, back: 0, page: 0, spread: 0, bg: 0, wood: 0, default: 0 }
     }
   };
 
@@ -134,6 +134,17 @@
     };
   }
 
+  function normalizeSpread(spread) {
+    const s = spread && typeof spread === "object" ? spread : {};
+    return {
+      mode: s.mode === "spread-image" ? "spread-image" : "single",
+      spreadImage: typeof s.spreadImage === "string" ? s.spreadImage : "",
+      imageFit: s.imageFit === "contain" ? "contain" : "cover",
+      leftImage: typeof s.leftImage === "string" ? s.leftImage : "",
+      leftFit: s.leftFit === "contain" ? "contain" : "cover"
+    };
+  }
+
   function normalizeBook(book, index) {
     const b = book && typeof book === "object" ? book : {};
     const palette = Object.assign({}, DEFAULT_PALETTE, b.palette && typeof b.palette === "object" ? b.palette : {});
@@ -145,7 +156,9 @@
         ]
       : ["Opening", "Process", "Proof"];
     const rawPages = Array.isArray(b.pages) ? b.pages : [];
-    const pages = Array.from({ length: 8 }, (_, idx) => normalizePage(rawPages[idx]));
+    const pages = Array.from({ length: 9 }, (_, idx) => normalizePage(rawPages[idx]));
+    const rawSpreads = Array.isArray(b.spreads) ? b.spreads : [];
+    const spreads = Array.from({ length: 5 }, (_, idx) => normalizeSpread(rawSpreads[idx]));
 
     return {
       id: typeof b.id === "string" && b.id.trim() ? b.id.trim() : slugify(b.title, `vol-${index + 1}`),
@@ -173,7 +186,8 @@
       depth: Math.min(0.42, Math.max(0.16, Number(b.depth) || 0.26)),
       chapters,
       seed: Number.isFinite(Number(b.seed)) ? Number(b.seed) : (index + 1) * 11,
-      pages
+      pages,
+      spreads
     };
   }
 
@@ -680,6 +694,24 @@
           });
         }
       });
+      (book.spreads || []).forEach((sp, si) => {
+        if (typeof sp.spreadImage === "string" && sp.spreadImage.startsWith("data:image/")) {
+          targets.push({
+            label: `${book.title} 跨頁 ${si + 1}`,
+            filename: `${slugify(book.id, `vol-${bi + 1}`)}-spread-${si + 1}.webp`,
+            get: () => sp.spreadImage,
+            set: (url) => { sp.spreadImage = url; }
+          });
+        }
+        if (typeof sp.leftImage === "string" && sp.leftImage.startsWith("data:image/")) {
+          targets.push({
+            label: `${book.title} 跨頁 ${si + 1} 左頁`,
+            filename: `${slugify(book.id, `vol-${bi + 1}`)}-spread-${si + 1}-left.webp`,
+            get: () => sp.leftImage,
+            set: (url) => { sp.leftImage = url; }
+          });
+        }
+      });
     });
     return targets;
   }
@@ -804,6 +836,7 @@
     formatBytes,
     normalizeBook,
     normalizePage,
+    normalizeSpread,
     normalizeCollection,
     derivePaletteFromColor,
     computeBootTheme,
