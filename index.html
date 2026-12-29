@@ -2554,7 +2554,7 @@
     const openingShelfPosition = new THREE.Vector3();
     const inspectShelfPosition = new THREE.Vector3(0, -4.2, -3);
     const inspectBookQuaternion = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(0.055, -0.14, 0)
+      new THREE.Euler(0, 0, 0)
     );
     const inspectBookScale = new THREE.Vector3();
     const closingBookPosition = new THREE.Vector3();
@@ -4461,7 +4461,7 @@
       shelfCameraPosition.set(0, narrow ? 2.02 : 1.92, narrow ? 8.7 : 8.1);
       shelfCameraTarget.set(0, narrow ? 1.57 : 1.55, 0);
       inspectPosition.set(narrow ? 0 : -2.25, narrow ? 2.3 : 1.56, narrow ? 0.15 : 0);
-      inspectCameraPosition.set(narrow ? 0 : -0.52, narrow ? 2.46 : 1.78, narrow ? 5.7 : 5.25);
+      inspectCameraPosition.set(inspectPosition.x, inspectPosition.y, narrow ? 5.7 : 5.45);
       inspectCameraTarget.copy(inspectPosition);
 
       if (narrow) {
