@@ -1,0 +1,2141 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Working Volumes · 後臺編輯器</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23182a43'/%3E%3Crect x='7' y='5' width='18' height='22' rx='2' fill='none' stroke='%23c87046' stroke-width='2.2'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+    :root {
+      color-scheme: dark;
+      --bg: #0f1218;
+      --surface: #161a23;
+      --surface-2: #1d2230;
+      --surface-3: #242a3a;
+      --border: rgba(244, 238, 230, 0.11);
+      --border-strong: rgba(244, 238, 230, 0.22);
+      --ink: #f4eee6;
+      --ink-soft: #a9a49c;
+      --ink-muted: #76726c;
+      --accent: #c87046;
+      --accent-hover: #d87f54;
+      --green: #3ecf8e;
+      --blue: #60a5fa;
+      --amber: #f5b942;
+      --red: #f16a6a;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --serif: "Iowan Old Style", Baskerville, Georgia, serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: 60px 1fr;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+
+    .topbar__left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .brand strong {
+      font-family: var(--serif);
+      font-size: 18px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+
+    .brand span {
+      font-size: 12px;
+      color: var(--ink-soft);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .status-pill__dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+    }
+
+    .status-pill[data-kind="cloud"] .status-pill__dot { background: var(--green); box-shadow: 0 0 8px rgba(62, 207, 142, 0.65); }
+    .status-pill[data-kind="local"] .status-pill__dot { background: var(--blue); box-shadow: 0 0 8px rgba(96, 165, 250, 0.55); }
+    .status-pill[data-kind="readonly"] .status-pill__dot { background: var(--amber); }
+    .status-pill[data-kind="offline"] .status-pill__dot { background: var(--ink-soft); }
+
+    .topbar__right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .compress-select {
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, opacity 140ms ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-3);
+      border-color: var(--border-strong);
+    }
+
+    .btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .btn--primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .btn--primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: transparent;
+    }
+
+    .btn--danger {
+      color: var(--red);
+      border-color: rgba(241, 106, 106, 0.28);
+    }
+
+    .btn--danger:hover:not(:disabled) {
+      background: rgba(241, 106, 106, 0.14);
+      border-color: rgba(241, 106, 106, 0.5);
+    }
+
+    .btn--sm {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    .dirty-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ffe08a;
+      display: none;
+    }
+
+    .btn--dirty .dirty-dot { display: inline-block; }
+
+    /* Workspace layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      min-height: 0;
+    }
+
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-tab {
+      padding: 8px 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+
+    .nav-tab:hover {
+      color: var(--ink);
+      background: var(--surface-2);
+    }
+
+    .nav-tab.is-active {
+      background: var(--surface-3);
+      border-color: var(--border-strong);
+      color: var(--ink);
+    }
+
+    .sidebar__body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sidebar__footer {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .volume-item {
+      display: grid;
+      grid-template-columns: 38px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .volume-item:hover {
+      border-color: var(--border-strong);
+    }
+
+    .volume-item.is-selected {
+      border-color: var(--accent);
+      background: rgba(200, 112, 70, 0.14);
+    }
+
+    .volume-thumb {
+      width: 38px;
+      height: 54px;
+      border-radius: 4px;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      font-family: var(--serif);
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.12);
+      background-size: cover;
+      background-position: center;
+    }
+
+    .volume-meta {
+      min-width: 0;
+    }
+
+    .volume-meta strong {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .volume-meta span {
+      display: block;
+      font-size: 11px;
+      color: var(--ink-soft);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+
+    .volume-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .icon-btn {
+      width: 24px;
+      height: 22px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 11px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-3);
+      color: var(--ink);
+    }
+
+    /* Main editor pane */
+    .main {
+      overflow-y: auto;
+      padding: 24px 28px 60px;
+      min-height: 0;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .panel-header h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 24px;
+      font-weight: 500;
+    }
+
+    .panel-header p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--ink-soft);
+    }
+
+    .subtabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+
+    .subtab {
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-soft);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .subtab.is-active {
+      background: var(--surface-3);
+      color: var(--ink);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+
+    .card__title {
+      margin: 0 0 14px;
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .grid-cover {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+
+    .field input[type="text"],
+    .field input[type="password"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--ink);
+      outline: none;
+      transition: border-color 140ms ease;
+    }
+
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .field textarea {
+      resize: vertical;
+      min-height: 78px;
+      line-height: 1.5;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .color-row input[type="color"] {
+      width: 36px;
+      height: 36px;
+      padding: 2px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+    }
+
+    .color-row input[type="text"] {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .range-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+
+    .range-row span {
+      min-width: 48px;
+      text-align: right;
+      font-size: 12px;
+      color: var(--ink-soft);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* Dropzone */
+    .dropzone {
+      position: relative;
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--surface-2);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-align: center;
+      cursor: pointer;
+      overflow: hidden;
+      transition: border-color 150ms ease, background 150ms ease;
+    }
+
+    .dropzone.is-dragover {
+      border-color: var(--accent);
+      background: rgba(200, 112, 70, 0.16);
+    }
+
+    .dropzone--cover {
+      aspect-ratio: 2 / 3;
+      width: 100%;
+    }
+
+    .dropzone--wide {
+      min-height: 112px;
+      padding: 16px;
+    }
+
+    .dropzone img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .dropzone__overlay {
+      position: relative;
+      z-index: 2;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(15, 18, 24, 0.72);
+      backdrop-filter: blur(6px);
+      font-size: 12px;
+      color: var(--ink);
+    }
+
+    /* Interior 8 pages grid */
+    .spread-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .spread-card__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-soft);
+    }
+
+    .spread-pages {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .page-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .page-box__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .page-box__head strong {
+      font-size: 13px;
+    }
+
+    .page-box__head select {
+      padding: 4px 8px;
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    /* 16:9 Live Preview Stage (Background Editor) */
+    .preview-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 360px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px 22px;
+      cursor: pointer;
+    }
+
+    .preview-stage.is-dragover {
+      outline: 2px dashed var(--accent);
+      outline-offset: -4px;
+    }
+
+    .preview-stage__bg {
+      position: absolute;
+      inset: -16px;
+      background-position: center;
+      background-size: cover;
+      transition: all 240ms ease;
+    }
+
+    .preview-stage__overlay {
+      position: absolute;
+      inset: 0;
+      transition: all 240ms ease;
+    }
+
+    .preview-stage__header,
+    .preview-stage__books,
+    .preview-stage__footer {
+      position: relative;
+      z-index: 2;
+    }
+
+    .preview-stage__header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      font-size: 12px;
+    }
+
+    .preview-stage__header strong {
+      display: block;
+      font-family: var(--serif);
+      font-size: 17px;
+      font-weight: 500;
+    }
+
+    .preview-stage__shelf-wrap {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: auto;
+    }
+
+    .preview-stage__books {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 10px;
+      padding-bottom: 2px;
+    }
+
+    .mini-book {
+      width: 52px;
+      height: 78px;
+      border-radius: 3px;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.42);
+      border: 1px solid rgba(255,255,255,0.16);
+      background-size: cover;
+      background-position: center;
+      display: flex;
+      align-items: flex-end;
+      padding: 5px;
+      font-family: var(--serif);
+      font-size: 8px;
+      overflow: hidden;
+      transition: transform 200ms ease;
+    }
+
+    .mini-book.is-center {
+      transform: translateY(-6px) scale(1.1);
+    }
+
+    .preview-stage__shelf {
+      width: 82%;
+      height: 16px;
+      border-radius: 3px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.5);
+      background-size: cover;
+      background-position: center;
+    }
+
+    .preview-stage__hint {
+      position: absolute;
+      right: 12px;
+      bottom: 10px;
+      z-index: 3;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(15, 18, 24, 0.7);
+      color: #f4eee6;
+      font-size: 11px;
+    }
+
+    .swatch-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .swatch {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.22);
+      cursor: pointer;
+      transition: transform 140ms ease;
+    }
+
+    .swatch:hover { transform: scale(1.1); }
+
+    .preset-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .preset-pill:hover { border-color: var(--accent); }
+
+    /* Auth Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(10, 12, 18, 0.82);
+      backdrop-filter: blur(10px);
+      display: none;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.is-open { display: grid; }
+
+    .modal {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 26px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+    }
+
+    .modal h2 {
+      margin: 0 0 6px;
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 500;
+    }
+
+    .modal p {
+      margin: 0 0 18px;
+      color: var(--ink-soft);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .modal__error {
+      color: var(--red);
+      font-size: 12px;
+      min-height: 18px;
+      margin: 8px 0;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 120;
+      padding: 11px 16px;
+      border-radius: 10px;
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      font-size: 13px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 220ms ease;
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .toast[data-tone="error"] { border-color: rgba(241, 106, 106, 0.65); color: #ffd4d4; }
+    .toast[data-tone="success"] { border-color: rgba(62, 207, 142, 0.65); }
+
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+      .sidebar { max-height: 280px; border-right: 0; border-bottom: 1px solid var(--border); }
+      .grid-cover, .grid-2, .grid-3, .spread-pages { grid-template-columns: 1fr; }
+    }
+  </style>
+  <script src="./data/book-data.js"></script>
+  <script src="./shared/book-store.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar__left">
+        <div class="brand">
+          <strong>Working Volumes</strong>
+          <span>後臺管理</span>
+        </div>
+        <div class="status-pill" id="status-pill" data-kind="offline">
+          <span class="status-pill__dot"></span>
+          <span id="status-text">偵測環境中…</span>
+        </div>
+      </div>
+
+      <div class="topbar__right">
+        <select class="compress-select" id="compress-select" title="圖片自動壓縮品質">
+          <option value="standard">壓縮：標準畫質</option>
+          <option value="high">壓縮：高畫質</option>
+          <option value="light">壓縮：極致輕量</option>
+          <option value="off">壓縮：關閉</option>
+        </select>
+        <button class="btn btn--sm" id="btn-export" type="button">匯出 JSON</button>
+        <button class="btn btn--sm" id="btn-import" type="button">匯入 JSON</button>
+        <input type="file" id="input-import-json" accept="application/json" hidden>
+        <button class="btn btn--sm btn--danger" id="btn-reset" type="button">還原預設</button>
+        <button class="btn btn--sm" id="btn-preview" type="button">預覽前台 ↗</button>
+        <button class="btn btn--sm" id="btn-logout" type="button" hidden>登出</button>
+        <button class="btn btn--primary" id="btn-publish" type="button">
+          <span class="dirty-dot"></span>
+          <span id="publish-label">發佈變更</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <nav class="nav-tabs" aria-label="後臺導覽">
+          <button class="nav-tab is-active" data-nav="volumes" type="button">卷冊管理</button>
+          <button class="nav-tab" data-nav="environment" type="button">背景編輯</button>
+          <button class="nav-tab" data-nav="site" type="button">館藏文字</button>
+        </nav>
+
+        <div class="sidebar__body" id="sidebar-list"></div>
+
+        <div class="sidebar__footer" id="sidebar-footer">
+          <button class="btn" id="btn-add-volume" type="button" style="width:100%">＋ 新增一本卷冊</button>
+        </div>
+      </aside>
+
+      <main class="main" id="editor-main"></main>
+    </div>
+  </div>
+
+  <!-- Admin Password Modal -->
+  <div class="modal-backdrop" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <form class="modal" id="auth-form">
+      <h2 id="auth-title">後臺管理員驗證</h2>
+      <p>此站點已啟用 <code>ADMIN_PASSWORD</code> 密碼保護，請輸入管理員密碼以編輯與發佈變更。</p>
+      <div class="field">
+        <label for="auth-password">管理員密碼</label>
+        <input id="auth-password" type="password" autocomplete="current-password" placeholder="請輸入密碼" required>
+      </div>
+      <div class="modal__error" id="auth-error"></div>
+      <button class="btn btn--primary" type="submit" style="width:100%">解鎖後臺</button>
+    </form>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+      const Store = window.WorkingVolumesStore;
+
+      const state = {
+        health: null,
+        data: null,
+        activeNav: "volumes",      // "volumes" | "environment" | "site"
+        activeSubtab: "cover",     // "cover" | "pages" | "palette"
+        selectedBookIndex: 0,
+        dirty: false,
+        publishing: false
+      };
+
+      const statusPill = document.getElementById("status-pill");
+      const statusText = document.getElementById("status-text");
+      const compressSelect = document.getElementById("compress-select");
+      const btnExport = document.getElementById("btn-export");
+      const btnImport = document.getElementById("btn-import");
+      const inputImportJson = document.getElementById("input-import-json");
+      const btnReset = document.getElementById("btn-reset");
+      const btnPreview = document.getElementById("btn-preview");
+      const btnLogout = document.getElementById("btn-logout");
+      const btnPublish = document.getElementById("btn-publish");
+      const publishLabel = document.getElementById("publish-label");
+      const sidebarList = document.getElementById("sidebar-list");
+      const sidebarFooter = document.getElementById("sidebar-footer");
+      const btnAddVolume = document.getElementById("btn-add-volume");
+      const editorMain = document.getElementById("editor-main");
+      const authModal = document.getElementById("auth-modal");
+      const authForm = document.getElementById("auth-form");
+      const authPasswordInput = document.getElementById("auth-password");
+      const authError = document.getElementById("auth-error");
+      const toastEl = document.getElementById("toast");
+
+      let toastTimer = 0;
+
+      function showToast(msg, tone = "info") {
+        toastEl.textContent = msg;
+        toastEl.dataset.tone = tone;
+        toastEl.classList.add("is-visible");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("is-visible"), 3400);
+      }
+
+      function markDirty(isDirty = true) {
+        state.dirty = isDirty;
+        btnPublish.classList.toggle("btn--dirty", state.dirty);
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function updateStatusBadge() {
+        const h = state.health || {};
+        if (h.mode === "vercel" && h.blobConnected) {
+          statusPill.dataset.kind = "cloud";
+          statusText.textContent = "Vercel 雲端同步";
+        } else if (h.mode === "vercel" && !h.blobConnected) {
+          statusPill.dataset.kind = "readonly";
+          statusText.textContent = "尚未連結 Vercel Blob（唯讀）";
+        } else if (h.mode === "local") {
+          statusPill.dataset.kind = "local";
+          statusText.textContent = "本機伺服器即時同步";
+        } else {
+          statusPill.dataset.kind = "offline";
+          statusText.textContent = "瀏覽器離線模式 (IndexedDB)";
+        }
+        btnLogout.hidden = !h.authRequired;
+      }
+
+      function openAuthModal(msg = "") {
+        authError.textContent = msg;
+        authPasswordInput.value = "";
+        authModal.classList.add("is-open");
+        setTimeout(() => authPasswordInput.focus(), 40);
+      }
+
+      function closeAuthModal() {
+        authModal.classList.remove("is-open");
+      }
+
+      async function handleImageFile(file, kind, onDone) {
+        if (!file || !file.type.startsWith("image/")) {
+          showToast("請選擇圖片檔案（JPG / PNG / WebP / GIF）", "error");
+          return;
+        }
+        try {
+          showToast("正在壓縮並處理圖片…");
+          const res = await Store.processAndUploadImage(file, kind);
+          onDone(res.url);
+          markDirty(true);
+          if (res.compressed) {
+            showToast(
+              `圖片已壓縮：${Store.formatBytes(res.origBytes)} → ${Store.formatBytes(res.finalBytes)}（省 ${res.savedPercent}%）`,
+              "success"
+            );
+          } else {
+            showToast(`圖片已載入（${Store.formatBytes(res.finalBytes)}）`, "success");
+          }
+        } catch (err) {
+          if (err.code === "UNAUTHORIZED") {
+            openAuthModal("密碼已過期或無效，請重新驗證");
+          } else {
+            showToast(err.message || "圖片處理失敗", "error");
+          }
+        }
+      }
+
+      function wireDropzone(el, kind, onUrl) {
+        if (!el) return;
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        input.hidden = true;
+        el.appendChild(input);
+
+        el.addEventListener("click", (e) => {
+          if (e.target.closest("button")) return;
+          input.click();
+        });
+
+        input.addEventListener("change", () => {
+          if (input.files && input.files[0]) {
+            handleImageFile(input.files[0], kind, onUrl);
+            input.value = "";
+          }
+        });
+
+        el.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          el.classList.add("is-dragover");
+        });
+        el.addEventListener("dragleave", () => el.classList.remove("is-dragover"));
+        el.addEventListener("drop", (e) => {
+          e.preventDefault();
+          el.classList.remove("is-dragover");
+          const file = e.dataTransfer?.files?.[0];
+          if (file) handleImageFile(file, kind, onUrl);
+        });
+      }
+
+      function renderSidebar() {
+        document.querySelectorAll(".nav-tab").forEach((btn) => {
+          btn.classList.toggle("is-active", btn.dataset.nav === state.activeNav);
+        });
+
+        if (state.activeNav !== "volumes") {
+          sidebarFooter.style.display = "none";
+          sidebarList.innerHTML = state.activeNav === "environment"
+            ? `<div class="card" style="margin:0;padding:14px;">
+                 <div style="font-weight:600;margin-bottom:6px;">展廳與背景編輯</div>
+                 <div style="font-size:12px;color:var(--ink-soft);line-height:1.6;">
+                   可維持原本「隨每冊書籍自動變換空間色溫」的經典模式，或切換為自訂桌布圖片、純色、柔和漸層，並自由更換胡桃木／淺橡木／自訂木紋書架。
+                 </div>
+               </div>`
+            : `<div class="card" style="margin:0;padding:14px;">
+                 <div style="font-weight:600;margin-bottom:6px;">館藏與封面文字</div>
+                 <div style="font-size:12px;color:var(--ink-soft);line-height:1.6;">
+                   統一管理網站瀏覽器標題、左上角系列名稱、右上角版次標記與底部互動提示文字。
+                 </div>
+               </div>`;
+          return;
+        }
+
+        sidebarFooter.style.display = "";
+        sidebarList.innerHTML = "";
+        const books = state.data.books;
+
+        books.forEach((book, idx) => {
+          const item = document.createElement("div");
+          item.className = "volume-item" + (idx === state.selectedBookIndex ? " is-selected" : "");
+          const thumbStyle = book.coverImage
+            ? `background-image:url('${escapeHtml(book.coverImage)}');background-color:${escapeHtml(book.color)};`
+            : `background:${escapeHtml(book.color)};color:${escapeHtml(book.foil)};`;
+          item.innerHTML = `
+            <div class="volume-thumb" style="${thumbStyle}">${book.coverImage ? "" : escapeHtml(book.roman)}</div>
+            <div class="volume-meta">
+              <strong>${escapeHtml(book.roman)} · ${escapeHtml(book.title)}</strong>
+              <span>${escapeHtml(book.discipline || "Field guide")}</span>
+            </div>
+            <div class="volume-actions">
+              <button class="icon-btn" data-act="up" title="上移" ${idx === 0 ? "disabled" : ""}>▲</button>
+              <button class="icon-btn" data-act="down" title="下移" ${idx === books.length - 1 ? "disabled" : ""}>▼</button>
+            </div>
+          `;
+          item.addEventListener("click", (e) => {
+            const actBtn = e.target.closest("[data-act]");
+            if (actBtn) {
+              e.stopPropagation();
+              const act = actBtn.dataset.act;
+              if (act === "up" && idx > 0) {
+                [books[idx - 1], books[idx]] = [books[idx], books[idx - 1]];
+                state.selectedBookIndex = idx - 1;
+                markDirty(true);
+                renderAll();
+              } else if (act === "down" && idx < books.length - 1) {
+                [books[idx + 1], books[idx]] = [books[idx], books[idx + 1]];
+                state.selectedBookIndex = idx + 1;
+                markDirty(true);
+                renderAll();
+              }
+              return;
+            }
+            state.selectedBookIndex = idx;
+            renderAll();
+          });
+          sidebarList.appendChild(item);
+        });
+      }
+
+      function renderVolumeEditor() {
+        const books = state.data.books;
+        const book = books[state.selectedBookIndex] || books[0];
+        if (!book) return;
+
+        editorMain.innerHTML = `
+          <div class="panel-header">
+            <div>
+              <h1>Volume ${escapeHtml(book.roman)} · ${escapeHtml(book.title)}</h1>
+              <p>共 ${books.length} 冊館藏 · 可即時編輯封面圖、燙金標題、8 頁內頁圖文與展廳配色</p>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn--sm" id="btn-dup-vol" type="button">複製此冊</button>
+              <button class="btn btn--sm btn--danger" id="btn-del-vol" type="button" ${books.length <= 1 ? "disabled" : ""}>刪除此冊</button>
+            </div>
+          </div>
+
+          <div class="subtabs">
+            <button class="subtab ${state.activeSubtab === "cover" ? "is-active" : ""}" data-subtab="cover" type="button">封面與基本資料</button>
+            <button class="subtab ${state.activeSubtab === "pages" ? "is-active" : ""}" data-subtab="pages" type="button">8 頁內頁編輯</button>
+            <button class="subtab ${state.activeSubtab === "palette" ? "is-active" : ""}" data-subtab="palette" type="button">單冊展廳配色</button>
+          </div>
+
+          <div id="subtab-content"></div>
+        `;
+
+        editorMain.querySelectorAll("[data-subtab]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.activeSubtab = btn.dataset.subtab;
+            renderVolumeEditor();
+          });
+        });
+
+        document.getElementById("btn-dup-vol").addEventListener("click", () => {
+          const copy = Store.deepClone(book);
+          copy.id = `${book.id}-copy-${Date.now().toString(36).slice(-3)}`;
+          copy.title = `${book.title} (複製)`;
+          copy.roman = Store.toRoman(books.length + 1);
+          books.splice(state.selectedBookIndex + 1, 0, copy);
+          state.selectedBookIndex += 1;
+          markDirty(true);
+          renderAll();
+          showToast("已複製卷冊", "success");
+        });
+
+        document.getElementById("btn-del-vol").addEventListener("click", () => {
+          if (books.length <= 1) return;
+          if (!confirm(`確定要刪除「${book.title}」嗎？`)) return;
+          books.splice(state.selectedBookIndex, 1);
+          state.selectedBookIndex = Math.max(0, state.selectedBookIndex - 1);
+          markDirty(true);
+          renderAll();
+          showToast("已刪除卷冊");
+        });
+
+        const host = document.getElementById("subtab-content");
+        if (state.activeSubtab === "cover") renderVolumeCoverSubtab(host, book);
+        else if (state.activeSubtab === "pages") renderVolumePagesSubtab(host, book);
+        else renderVolumePaletteSubtab(host, book);
+      }
+
+      function renderVolumeCoverSubtab(host, book) {
+        const motifs = [
+          ["brackets", "Nested brackets（巢狀括號）"],
+          ["paths", "Interlaced paths（交織曲線）"],
+          ["caret", "Directional caret（指向游標）"],
+          ["orbits", "Suspended orbits（懸浮軌道）"],
+          ["modules", "Connected modules（模組格網）"],
+          ["frames", "Folded frames（折疊畫框）"],
+          ["compass", "Drafting compass（製圖圓規）"]
+        ];
+
+        host.innerHTML = `
+          <div class="card">
+            <div class="card__title">
+              <span>封面視覺與裝幀設定</span>
+              <div style="display:flex;gap:8px;">
+                ${book.coverImage ? `<button class="btn btn--sm" id="btn-clear-cover" type="button">改用程序布紋封面</button>` : ""}
+              </div>
+            </div>
+            <div class="grid-cover">
+              <div>
+                <div class="dropzone dropzone--cover" id="dz-cover" style="background:${escapeHtml(book.color)};">
+                  ${book.coverImage ? `<img src="${escapeHtml(book.coverImage)}" alt="封面預覽">` : ""}
+                  <div class="dropzone__overlay">${book.coverImage ? "點擊或拖曳更換封面" : "拖曳或點擊上傳封面圖<br><span style='font-size:11px;opacity:.8'>留空則自動生成布紋與燙金圖騰</span>"}</div>
+                </div>
+                <div class="toggle-row" style="margin-top:10px;">
+                  <span style="font-size:12px;">顯示封面燙金標題</span>
+                  <input type="checkbox" id="f-showFrontFoil" ${book.showFrontFoil !== false ? "checked" : ""}>
+                </div>
+              </div>
+
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div class="grid-2">
+                  <div class="field">
+                    <label>書名（Title）</label>
+                    <input type="text" id="f-title" value="${escapeHtml(book.title)}">
+                  </div>
+                  <div class="field">
+                    <label>卷號（Roman）</label>
+                    <input type="text" id="f-roman" value="${escapeHtml(book.roman)}">
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="field">
+                    <label>副標領域（Discipline）</label>
+                    <input type="text" id="f-discipline" value="${escapeHtml(book.discipline)}">
+                  </div>
+                  <div class="field">
+                    <label>識別代號（URL Slug）</label>
+                    <input type="text" id="f-id" value="${escapeHtml(book.id)}">
+                  </div>
+                </div>
+                <div class="field">
+                  <label>書架短句（Note）</label>
+                  <input type="text" id="f-note" value="${escapeHtml(book.note)}">
+                </div>
+                <div class="field">
+                  <label>詳細介紹（Deck）</label>
+                  <textarea id="f-deck">${escapeHtml(book.deck)}</textarea>
+                </div>
+                <div class="grid-2">
+                  <div class="field">
+                    <label>裝幀色票（Cloth Color）</label>
+                    <div class="color-row">
+                      <input type="color" id="f-color-pick" value="${escapeHtml(book.color)}">
+                      <input type="text" id="f-color-hex" value="${escapeHtml(book.color)}">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label>燙金色票（Foil Color）</label>
+                    <div class="color-row">
+                      <input type="color" id="f-foil-pick" value="${escapeHtml(book.foil)}">
+                      <input type="text" id="f-foil-hex" value="${escapeHtml(book.foil)}">
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card__title">書籍規格、章節與封底圖片</div>
+            <div class="grid-2" style="margin-bottom:14px;">
+              <div class="field"><label>裝幀描述（Binding）</label><input type="text" id="f-binding" value="${escapeHtml(book.binding)}"></div>
+              <div class="field"><label>開本尺寸描述（Format）</label><input type="text" id="f-format" value="${escapeHtml(book.format)}"></div>
+              <div class="field"><label>主題標語（Theme）</label><input type="text" id="f-theme" value="${escapeHtml(book.theme)}"></div>
+              <div class="field"><label>圖騰名稱（Motif）</label><input type="text" id="f-motif" value="${escapeHtml(book.motif)}"></div>
+              <div class="field">
+                <label>幾何圖騰樣式（Motif Preset）</label>
+                <select id="f-motifKey">
+                  ${motifs.map(([k, lbl]) => `<option value="${k}" ${book.motifKey === k ? "selected" : ""}>${lbl}</option>`).join("")}
+                </select>
+              </div>
+              <div class="field"><label>色票標籤（Palette Label）</label><input type="text" id="f-paletteLabel" value="${escapeHtml(book.paletteLabel)}"></div>
+            </div>
+
+            <div class="grid-3" style="margin-bottom:14px;">
+              <div class="field"><label>第一章（Chapter 1）</label><input type="text" id="f-ch0" value="${escapeHtml(book.chapters[0] || "")}"></div>
+              <div class="field"><label>第二章（Chapter 2）</label><input type="text" id="f-ch1" value="${escapeHtml(book.chapters[1] || "")}"></div>
+              <div class="field"><label>第三章（Chapter 3）</label><input type="text" id="f-ch2" value="${escapeHtml(book.chapters[2] || "")}"></div>
+            </div>
+
+            <div class="grid-3" style="margin-bottom:14px;">
+              <div class="field">
+                <label>3D 寬度（Width）</label>
+                <div class="range-row"><input type="range" id="f-width" min="0.82" max="1.24" step="0.02" value="${book.width}"><span id="v-width">${book.width.toFixed(2)}</span></div>
+              </div>
+              <div class="field">
+                <label>3D 高度（Height）</label>
+                <div class="range-row"><input type="range" id="f-height" min="1.32" max="1.78" step="0.02" value="${book.height}"><span id="v-height">${book.height.toFixed(2)}</span></div>
+              </div>
+              <div class="field">
+                <label>3D 厚度（Depth）</label>
+                <div class="range-row"><input type="range" id="f-depth" min="0.18" max="0.38" step="0.01" value="${book.depth}"><span id="v-depth">${book.depth.toFixed(2)}</span></div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>自訂封底圖片（選填，留空則為經典布紋封底）</label>
+              <div style="display:flex;gap:12px;align-items:center;">
+                <div class="dropzone dropzone--wide" id="dz-back" style="flex:1;min-height:84px;">
+                  ${book.backCoverImage ? `<img src="${escapeHtml(book.backCoverImage)}" alt="封底預覽" style="opacity:0.45">` : ""}
+                  <div class="dropzone__overlay">${book.backCoverImage ? "已設定封底圖（點擊或拖曳更換）" : "拖曳或點擊上傳封底圖片"}</div>
+                </div>
+                ${book.backCoverImage ? `<button class="btn btn--sm btn--danger" id="btn-clear-back" type="button">移除封底圖</button>` : ""}
+              </div>
+            </div>
+          </div>
+        `;
+
+        wireDropzone(document.getElementById("dz-cover"), "cover", (url) => {
+          book.coverImage = url;
+          renderAll();
+        });
+
+        wireDropzone(document.getElementById("dz-back"), "back", (url) => {
+          book.backCoverImage = url;
+          renderVolumeEditor();
+        });
+
+        document.getElementById("btn-clear-cover")?.addEventListener("click", () => {
+          book.coverImage = "";
+          markDirty(true);
+          renderAll();
+        });
+
+        document.getElementById("btn-clear-back")?.addEventListener("click", () => {
+          book.backCoverImage = "";
+          markDirty(true);
+          renderVolumeEditor();
+        });
+
+        const bindText = (id, key, refreshSidebar = false) => {
+          document.getElementById(id)?.addEventListener("input", (e) => {
+            book[key] = e.target.value;
+            markDirty(true);
+            if (refreshSidebar) renderSidebar();
+          });
+        };
+        bindText("f-title", "title", true);
+        bindText("f-roman", "roman", true);
+        bindText("f-discipline", "discipline", true);
+        bindText("f-id", "id");
+        bindText("f-note", "note");
+        bindText("f-deck", "deck");
+        bindText("f-binding", "binding");
+        bindText("f-format", "format");
+        bindText("f-theme", "theme");
+        bindText("f-motif", "motif");
+        bindText("f-paletteLabel", "paletteLabel");
+
+        document.getElementById("f-motifKey").addEventListener("change", (e) => {
+          book.motifKey = e.target.value;
+          markDirty(true);
+        });
+
+        document.getElementById("f-showFrontFoil").addEventListener("change", (e) => {
+          book.showFrontFoil = e.target.checked;
+          markDirty(true);
+        });
+
+        [0, 1, 2].forEach((ci) => {
+          document.getElementById(`f-ch${ci}`).addEventListener("input", (e) => {
+            book.chapters[ci] = e.target.value;
+            markDirty(true);
+          });
+        });
+
+        const bindColor = (pickId, hexId, key) => {
+          const pick = document.getElementById(pickId);
+          const hex = document.getElementById(hexId);
+          pick.addEventListener("input", () => {
+            book[key] = pick.value;
+            hex.value = pick.value;
+            markDirty(true);
+            renderSidebar();
+          });
+          hex.addEventListener("input", () => {
+            if (/^#[0-9a-fA-F]{6}$/.test(hex.value)) {
+              book[key] = hex.value;
+              pick.value = hex.value;
+              markDirty(true);
+              renderSidebar();
+            }
+          });
+        };
+        bindColor("f-color-pick", "f-color-hex", "color");
+        bindColor("f-foil-pick", "f-foil-hex", "foil");
+
+        ["width", "height", "depth"].forEach((dim) => {
+          const inp = document.getElementById(`f-${dim}`);
+          const out = document.getElementById(`v-${dim}`);
+          inp.addEventListener("input", () => {
+            book[dim] = Number(inp.value);
+            out.textContent = book[dim].toFixed(2);
+            markDirty(true);
+          });
+        });
+      }
+
+      function renderVolumePagesSubtab(host, book) {
+        const spreads = [
+          { title: "跨頁 1（第 1 頁 扉頁 · 第 2 頁 第一章）", indices: [0, 1] },
+          { title: "跨頁 2（第 3 頁 圖版一 · 第 4 頁 第二章）", indices: [2, 3] },
+          { title: "跨頁 3（第 5 頁 筆記頁 · 第 6 頁 第三章）", indices: [4, 5] },
+          { title: "跨頁 4（第 7 頁 圖版二 · 第 8 頁 版權頁）", indices: [6, 7] }
+        ];
+
+        host.innerHTML = spreads.map((sp) => `
+          <div class="spread-card">
+            <div class="spread-card__head">
+              <span>${sp.title}</span>
+            </div>
+            <div class="spread-pages">
+              ${sp.indices.map((pi) => {
+                const p = book.pages[pi] || Store.normalizePage(null);
+                book.pages[pi] = p;
+                return `
+                  <div class="page-box" data-page-idx="${pi}">
+                    <div class="page-box__head">
+                      <strong>第 ${pi + 1} 頁</strong>
+                      <select data-page-mode="${pi}">
+                        <option value="auto" ${p.mode === "auto" ? "selected" : ""}>預設自動排版</option>
+                        <option value="custom-text" ${p.mode === "custom-text" ? "selected" : ""}>自訂文字頁</option>
+                        <option value="image" ${p.mode === "image" ? "selected" : ""}>圖片插頁</option>
+                      </select>
+                    </div>
+                    ${p.mode === "auto" ? `
+                      <div style="font-size:12px;color:var(--ink-soft);line-height:1.6;padding:6px 0;">
+                        目前採用預設經典排版（依據書名、章節與幾何圖騰自動繪製）。切換模式可改為自訂文字或全頁照片插圖。
+                      </div>
+                    ` : p.mode === "custom-text" ? `
+                      <div class="field"><label>眉標（Eyebrow）</label><input type="text" data-pf="eyebrow" data-pi="${pi}" value="${escapeHtml(p.eyebrow)}" placeholder="例：CHAPTER 01 / NOTES"></div>
+                      <div class="field"><label>大標題（Title）</label><input type="text" data-pf="title" data-pi="${pi}" value="${escapeHtml(p.title)}" placeholder="頁面主標題"></div>
+                      <div class="field"><label>內文（Body）</label><textarea data-pf="body" data-pi="${pi}" placeholder="輸入要印製於書頁上的文字內容…">${escapeHtml(p.body)}</textarea></div>
+                    ` : `
+                      <div class="dropzone dropzone--wide" data-page-dz="${pi}" style="min-height:160px;">
+                        ${p.image ? `<img src="${escapeHtml(p.image)}" alt="第 ${pi + 1} 頁插圖">` : ""}
+                        <div class="dropzone__overlay">${p.image ? "點擊或拖曳更換書頁圖片" : "拖曳或點擊上傳書頁插圖"}</div>
+                      </div>
+                      <div class="grid-2">
+                        <div class="field">
+                          <label>縮放方式</label>
+                          <select data-pf="imageFit" data-pi="${pi}">
+                            <option value="cover" ${p.imageFit !== "contain" ? "selected" : ""}>滿版裁切 (Cover)</option>
+                            <option value="contain" ${p.imageFit === "contain" ? "selected" : ""}>完整顯示 (Contain)</option>
+                          </select>
+                        </div>
+                        <div class="field">
+                          <label>圖片說明（Caption）</label>
+                          <input type="text" data-pf="caption" data-pi="${pi}" value="${escapeHtml(p.caption)}" placeholder="選填圖說">
+                        </div>
+                      </div>
+                    `}
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `).join("");
+
+        host.querySelectorAll("[data-page-mode]").forEach((sel) => {
+          sel.addEventListener("change", (e) => {
+            const pi = Number(sel.dataset.pageMode);
+            book.pages[pi].mode = e.target.value;
+            markDirty(true);
+            renderVolumePagesSubtab(host, book);
+          });
+        });
+
+        host.querySelectorAll("[data-pf]").forEach((el) => {
+          const ev = el.tagName === "SELECT" ? "change" : "input";
+          el.addEventListener(ev, () => {
+            const pi = Number(el.dataset.pi);
+            const field = el.dataset.pf;
+            book.pages[pi][field] = el.value;
+            markDirty(true);
+          });
+        });
+
+        host.querySelectorAll("[data-page-dz]").forEach((dz) => {
+          const pi = Number(dz.dataset.pageDz);
+          wireDropzone(dz, "page", (url) => {
+            book.pages[pi].image = url;
+            renderVolumePagesSubtab(host, book);
+          });
+        });
+      }
+
+      function renderVolumePaletteSubtab(host, book) {
+        const fields = [
+          ["paper", "背景主色 (paper)"],
+          ["paperDeep", "深層地面色 (paperDeep)"],
+          ["paperPale", "高光紙色 (paperPale)"],
+          ["ink", "前景主文字 (ink)"],
+          ["inkSoft", "輔助文字 (inkSoft)"],
+          ["wall", "展廳牆面 (wall)"],
+          ["shelf", "書架主色 (shelf)"],
+          ["shelfDark", "書架陰影色 (shelfDark)"],
+          ["light", "主燈光色 (light)"],
+          ["fill", "環境補光 (fill)"]
+        ];
+
+        host.innerHTML = `
+          <div class="card">
+            <div class="card__title">
+              <span>單冊展廳空間色溫（當背景設為「跟隨書冊配色」時生效）</span>
+              <button class="btn btn--sm btn--primary" id="btn-auto-palette" type="button">✨ 依封面色自動推算配色</button>
+            </div>
+            <div class="grid-2">
+              ${fields.map(([k, label]) => `
+                <div class="field">
+                  <label>${label}</label>
+                  <div class="color-row">
+                    <input type="color" data-pal-pick="${k}" value="${escapeHtml(book.palette[k] || "#171a24")}">
+                    <input type="text" data-pal-hex="${k}" value="${escapeHtml(book.palette[k] || "#171a24")}">
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+
+        document.getElementById("btn-auto-palette").addEventListener("click", () => {
+          book.palette = Store.derivePaletteFromColor(book.color, book.foil);
+          markDirty(true);
+          renderVolumePaletteSubtab(host, book);
+          showToast("已依封面主色自動推算展廳配色", "success");
+        });
+
+        fields.forEach(([k]) => {
+          const pick = host.querySelector(`[data-pal-pick="${k}"]`);
+          const hex = host.querySelector(`[data-pal-hex="${k}"]`);
+          pick.addEventListener("input", () => {
+            book.palette[k] = pick.value;
+            hex.value = pick.value;
+            markDirty(true);
+          });
+          hex.addEventListener("input", () => {
+            if (/^#[0-9a-fA-F]{6}$/.test(hex.value)) {
+              book.palette[k] = hex.value;
+              pick.value = hex.value;
+              markDirty(true);
+            }
+          });
+        });
+      }
+
+      function renderEnvironmentEditor() {
+        const env = state.data.environment;
+        const site = state.data.site;
+        const sampleBooks = state.data.books.slice(0, 5);
+        const firstBook = state.data.books[0] || { palette: Store.DEFAULT_PALETTE };
+
+        const solidSwatches = ["#171a24", "#221c19", "#1d2a26", "#2a2033", "#e8dfd2", "#d8e1e8"];
+        const gradPresets = [
+          { name: "午夜書房", from: "#131722", to: "#273352", angle: 145 },
+          { name: "暖琥珀木廳", from: "#3a1f16", to: "#1b110d", angle: 160 },
+          { name: "霧白美術館", from: "#ece5d9", to: "#d2c8b8", angle: 180 },
+          { name: "深松林青", from: "#102320", to: "#24433d", angle: 135 }
+        ];
+
+        const woodUrl = env.woodPreset === "custom" && env.customWoodImage
+          ? env.customWoodImage
+          : env.woodPreset === "oak"
+            ? "./assets/ui/wood-oak.webp"
+            : "./assets/ui/wood-walnut.webp";
+
+        let bgCss = firstBook.palette.paper || "#171a24";
+        let bgFilter = "";
+        if (env.bgMode === "solid") {
+          bgCss = env.bgSolidColor || "#171a24";
+        } else if (env.bgMode === "gradient") {
+          bgCss = `linear-gradient(${env.bgGradientAngle}deg, ${env.bgGradientFrom}, ${env.bgGradientTo})`;
+        } else if (env.bgMode === "image" && env.bgImage) {
+          const repeat = env.bgFit === "repeat" ? "repeat" : "no-repeat";
+          const size = env.bgFit === "repeat" ? "auto" : (env.bgFit === "contain" ? "contain" : "cover");
+          bgCss = `url('${env.bgImage}') center / ${size} ${repeat} ${env.overlayColor || "#111"}`;
+          bgFilter = `blur(${env.bgBlur || 0}px) brightness(${env.bgBrightness || 100}%)`;
+        }
+
+        const previewInk = env.textTone === "dark"
+          ? "#1e1a16"
+          : env.textTone === "light"
+            ? "#f6f1ea"
+            : (firstBook.palette.ink || "#f4eee6");
+
+        const overlayAlpha = env.bgMode === "book-theme" ? 0 : ((env.overlayOpacity || 0) / 100);
+
+        editorMain.innerHTML = `
+          <div class="panel-header">
+            <div>
+              <h1>背景與展廳編輯器</h1>
+              <p>支援直接拖曳圖片到下方預覽舞台更換桌布，並提供純色、漸層、遮罩與書架木紋切換</p>
+            </div>
+          </div>
+
+          <div class="preview-stage" id="env-preview-stage" style="color:${escapeHtml(previewInk)};">
+            <div class="preview-stage__bg" style="background:${bgCss};filter:${bgFilter};"></div>
+            <div class="preview-stage__overlay" style="background:${escapeHtml(env.overlayColor)};opacity:${overlayAlpha};"></div>
+            <div class="preview-stage__header">
+              <div>
+                <strong>${escapeHtml(site.brandTitle)}</strong>
+                <span style="opacity:.78">${escapeHtml(site.brandSubtitle)}</span>
+              </div>
+              <div style="text-align:right;opacity:.75;">${escapeHtml(site.editionLabel)}</div>
+            </div>
+            <div class="preview-stage__shelf-wrap">
+              <div class="preview-stage__books">
+                ${sampleBooks.map((b, i) => `
+                  <div class="mini-book ${i === Math.floor(sampleBooks.length / 2) ? "is-center" : ""}"
+                    style="${b.coverImage ? `background-image:url('${escapeHtml(b.coverImage)}')` : `background:${escapeHtml(b.color)};color:${escapeHtml(b.foil)}`}">
+                    ${b.coverImage ? "" : escapeHtml(b.title)}
+                  </div>
+                `).join("")}
+              </div>
+              <div class="preview-stage__shelf" style="background-image:url('${escapeHtml(woodUrl)}');background-color:${env.woodPreset === "oak" ? "#c8a982" : "#3a2118"};"></div>
+            </div>
+            <div class="preview-stage__hint">拖曳或點擊此舞台可直接換背景圖</div>
+          </div>
+
+          <div class="card">
+            <div class="card__title">背景模式</div>
+            <div class="subtabs" style="margin-bottom:16px;">
+              <button class="subtab ${env.bgMode === "book-theme" ? "is-active" : ""}" data-bgmode="book-theme" type="button">跟隨目前書冊配色</button>
+              <button class="subtab ${env.bgMode === "image" ? "is-active" : ""}" data-bgmode="image" type="button">圖片材質</button>
+              <button class="subtab ${env.bgMode === "solid" ? "is-active" : ""}" data-bgmode="solid" type="button">純色底色</button>
+              <button class="subtab ${env.bgMode === "gradient" ? "is-active" : ""}" data-bgmode="gradient" type="button">柔和漸層</button>
+            </div>
+
+            ${env.bgMode === "book-theme" ? `
+              <p style="margin:0;color:var(--ink-soft);font-size:13px;line-height:1.6;">
+                保持 Working Volumes 經典互動效果：當訪客滑動書架切換不同卷冊時，3D 展廳牆面、桌面與打光色溫將平滑過渡至該卷冊的專屬色票。
+              </p>
+            ` : env.bgMode === "image" ? `
+              <div class="grid-3" style="margin-bottom:14px;">
+                <div class="field">
+                  <label>填滿方式（Fit）</label>
+                  <select id="e-bgFit">
+                    <option value="cover" ${env.bgFit === "cover" ? "selected" : ""}>滿版覆蓋 (Cover)</option>
+                    <option value="repeat" ${env.bgFit === "repeat" ? "selected" : ""}>重複拼接 (Repeat)</option>
+                    <option value="contain" ${env.bgFit === "contain" ? "selected" : ""}>完整置中 (Contain)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>背景模糊度（0–20px）</label>
+                  <div class="range-row"><input type="range" id="e-bgBlur" min="0" max="20" step="1" value="${env.bgBlur}"><span>${env.bgBlur}px</span></div>
+                </div>
+                <div class="field">
+                  <label>背景亮度（40–130%）</label>
+                  <div class="range-row"><input type="range" id="e-bgBrightness" min="40" max="130" step="5" value="${env.bgBrightness}"><span>${env.bgBrightness}%</span></div>
+                </div>
+              </div>
+              <div style="display:flex;gap:10px;">
+                <button class="btn btn--sm" id="btn-upload-bg" type="button">上傳背景圖片</button>
+                ${env.bgImage ? `<button class="btn btn--sm btn--danger" id="btn-clear-bg" type="button">清除圖片</button>` : ""}
+              </div>
+            ` : env.bgMode === "solid" ? `
+              <div class="field">
+                <label>純色展廳底色</label>
+                <div class="color-row" style="max-width:260px;">
+                  <input type="color" id="e-solid-pick" value="${escapeHtml(env.bgSolidColor)}">
+                  <input type="text" id="e-solid-hex" value="${escapeHtml(env.bgSolidColor)}">
+                </div>
+                <div class="swatch-row">
+                  ${solidSwatches.map((hex) => `<button class="swatch" type="button" data-swatch="${hex}" style="background:${hex}" title="${hex}"></button>`).join("")}
+                </div>
+              </div>
+            ` : `
+              <div class="grid-3" style="margin-bottom:12px;">
+                <div class="field">
+                  <label>起始色</label>
+                  <div class="color-row"><input type="color" id="e-grad-from" value="${escapeHtml(env.bgGradientFrom)}"><input type="text" id="e-grad-from-hex" value="${escapeHtml(env.bgGradientFrom)}"></div>
+                </div>
+                <div class="field">
+                  <label>結束色</label>
+                  <div class="color-row"><input type="color" id="e-grad-to" value="${escapeHtml(env.bgGradientTo)}"><input type="text" id="e-grad-to-hex" value="${escapeHtml(env.bgGradientTo)}"></div>
+                </div>
+                <div class="field">
+                  <label>漸層角度（0–360°）</label>
+                  <div class="range-row"><input type="range" id="e-grad-angle" min="0" max="360" step="5" value="${env.bgGradientAngle}"><span>${env.bgGradientAngle}°</span></div>
+                </div>
+              </div>
+              <div class="swatch-row">
+                ${gradPresets.map((p, idx) => `<button class="preset-pill" type="button" data-grad-preset="${idx}">${p.name}</button>`).join("")}
+              </div>
+            `}
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card__title">氛圍疊色與前景文字</div>
+              <div class="field" style="margin-bottom:12px;">
+                <label>疊色遮罩色票</label>
+                <div class="color-row"><input type="color" id="e-overlay-color" value="${escapeHtml(env.overlayColor)}"><input type="text" id="e-overlay-hex" value="${escapeHtml(env.overlayColor)}"></div>
+              </div>
+              <div class="field" style="margin-bottom:14px;">
+                <label>遮罩不透明度（0–70%）</label>
+                <div class="range-row"><input type="range" id="e-overlay-opacity" min="0" max="70" step="2" value="${env.overlayOpacity}"><span>${env.overlayOpacity}%</span></div>
+              </div>
+              <div class="field">
+                <label>前景介面文字配色</label>
+                <select id="e-textTone">
+                  <option value="auto" ${env.textTone === "auto" ? "selected" : ""}>自動跟隨書冊色票</option>
+                  <option value="light" ${env.textTone === "light" ? "selected" : ""}>象牙白（適用深色背景）</option>
+                  <option value="dark" ${env.textTone === "dark" ? "selected" : ""}>深墨褐（適用淺色背景）</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card__title">書架木紋與展廳細節</div>
+              <div class="field" style="margin-bottom:12px;">
+                <label>書架木紋材質</label>
+                <select id="e-woodPreset">
+                  <option value="walnut" ${env.woodPreset === "walnut" ? "selected" : ""}>胡桃深木（原版預設）</option>
+                  <option value="oak" ${env.woodPreset === "oak" ? "selected" : ""}>淺橡木紋（柔和明朗）</option>
+                  <option value="custom" ${env.woodPreset === "custom" ? "selected" : ""}>自訂上傳木紋</option>
+                </select>
+              </div>
+              ${env.woodPreset === "custom" ? `
+                <div class="dropzone dropzone--wide" id="dz-wood" style="min-height:76px;margin-bottom:12px;">
+                  ${env.customWoodImage ? `<img src="${escapeHtml(env.customWoodImage)}" alt="自訂木紋">` : ""}
+                  <div class="dropzone__overlay">${env.customWoodImage ? "點擊或拖曳更換木紋圖" : "點擊或拖曳上傳木紋材質圖"}</div>
+                </div>
+              ` : ""}
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div class="toggle-row">
+                  <span>顯示空氣微塵粒子</span>
+                  <input type="checkbox" id="e-showDust" ${env.showDust !== false ? "checked" : ""}>
+                </div>
+                <div class="toggle-row">
+                  <span>顯示右上角音效控制列</span>
+                  <input type="checkbox" id="e-showAudio" ${env.showAudioControls !== false ? "checked" : ""}>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Drag & drop directly onto preview stage switches to image mode
+        const stage = document.getElementById("env-preview-stage");
+        wireDropzone(stage, "bg", (url) => {
+          env.bgMode = "image";
+          env.bgImage = url;
+          renderEnvironmentEditor();
+        });
+
+        editorMain.querySelectorAll("[data-bgmode]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            env.bgMode = btn.dataset.bgmode;
+            markDirty(true);
+            renderEnvironmentEditor();
+          });
+        });
+
+        document.getElementById("btn-upload-bg")?.addEventListener("click", () => {
+          const inp = document.createElement("input");
+          inp.type = "file";
+          inp.accept = "image/*";
+          inp.onchange = () => {
+            if (inp.files?.[0]) {
+              handleImageFile(inp.files[0], "bg", (url) => {
+                env.bgImage = url;
+                renderEnvironmentEditor();
+              });
+            }
+          };
+          inp.click();
+        });
+
+        document.getElementById("btn-clear-bg")?.addEventListener("click", () => {
+          env.bgImage = "";
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+
+        document.getElementById("e-bgFit")?.addEventListener("change", (e) => {
+          env.bgFit = e.target.value;
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+
+        document.getElementById("e-bgBlur")?.addEventListener("input", (e) => {
+          env.bgBlur = Number(e.target.value);
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+
+        document.getElementById("e-bgBrightness")?.addEventListener("input", (e) => {
+          env.bgBrightness = Number(e.target.value);
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+
+        document.getElementById("e-solid-pick")?.addEventListener("input", (e) => {
+          env.bgSolidColor = e.target.value;
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+        document.getElementById("e-solid-hex")?.addEventListener("input", (e) => {
+          if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
+            env.bgSolidColor = e.target.value;
+            markDirty(true);
+            renderEnvironmentEditor();
+          }
+        });
+        editorMain.querySelectorAll("[data-swatch]").forEach((sw) => {
+          sw.addEventListener("click", () => {
+            env.bgSolidColor = sw.dataset.swatch;
+            markDirty(true);
+            renderEnvironmentEditor();
+          });
+        });
+
+        document.getElementById("e-grad-from")?.addEventListener("input", (e) => {
+          env.bgGradientFrom = e.target.value;
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+        document.getElementById("e-grad-to")?.addEventListener("input", (e) => {
+          env.bgGradientTo = e.target.value;
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+        document.getElementById("e-grad-angle")?.addEventListener("input", (e) => {
+          env.bgGradientAngle = Number(e.target.value);
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+        editorMain.querySelectorAll("[data-grad-preset]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const p = gradPresets[Number(btn.dataset.gradPreset)];
+            env.bgGradientFrom = p.from;
+            env.bgGradientTo = p.to;
+            env.bgGradientAngle = p.angle;
+            markDirty(true);
+            renderEnvironmentEditor();
+          });
+        });
+
+        document.getElementById("e-overlay-color").addEventListener("input", (e) => {
+          env.overlayColor = e.target.value;
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+        document.getElementById("e-overlay-hex").addEventListener("input", (e) => {
+          if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
+            env.overlayColor = e.target.value;
+            markDirty(true);
+            renderEnvironmentEditor();
+          }
+        });
+        document.getElementById("e-overlay-opacity").addEventListener("input", (e) => {
+          env.overlayOpacity = Number(e.target.value);
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+        document.getElementById("e-textTone").addEventListener("change", (e) => {
+          env.textTone = e.target.value;
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+        document.getElementById("e-woodPreset").addEventListener("change", (e) => {
+          env.woodPreset = e.target.value;
+          markDirty(true);
+          renderEnvironmentEditor();
+        });
+        wireDropzone(document.getElementById("dz-wood"), "wood", (url) => {
+          env.customWoodImage = url;
+          renderEnvironmentEditor();
+        });
+        document.getElementById("e-showDust").addEventListener("change", (e) => {
+          env.showDust = e.target.checked;
+          markDirty(true);
+        });
+        document.getElementById("e-showAudio").addEventListener("change", (e) => {
+          env.showAudioControls = e.target.checked;
+          markDirty(true);
+        });
+      }
+
+      function renderSiteEditor() {
+        const site = state.data.site;
+        editorMain.innerHTML = `
+          <div class="panel-header">
+            <div>
+              <h1>館藏與封面文字設定</h1>
+              <p>自訂前台頁首品牌名稱、版次資訊、底部操作提示與離線備援說明</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card__title">頁首與導覽文字</div>
+            <div class="grid-2" style="margin-bottom:14px;">
+              <div class="field"><label>瀏覽器分頁標題（Page Title）</label><input type="text" id="s-title" value="${escapeHtml(site.title)}"></div>
+              <div class="field"><label>左上角系列主標（Brand Title）</label><input type="text" id="s-brandTitle" value="${escapeHtml(site.brandTitle)}"></div>
+              <div class="field"><label>左上角系列副標（Brand Subtitle）</label><input type="text" id="s-brandSubtitle" value="${escapeHtml(site.brandSubtitle)}"></div>
+              <div class="field"><label>右上角版次標記（Edition Label）</label><input type="text" id="s-editionLabel" value="${escapeHtml(site.editionLabel)}"></div>
+              <div class="field"><label>底部操作提示（Browse Hint）</label><input type="text" id="s-browseHint" value="${escapeHtml(site.browseHint)}"></div>
+              <div class="field" style="justify-content:flex-end;">
+                <div class="toggle-row">
+                  <span>右上角顯示目前書冊色票說明</span>
+                  <input type="checkbox" id="s-showPaletteLabel" ${site.showPaletteLabel !== false ? "checked" : ""}>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card__title">靜態備援頁文字（無 WebGL 環境顯示）</div>
+            <div class="field" style="margin-bottom:12px;"><label>備援主標題</label><input type="text" id="s-fallbackTitle" value="${escapeHtml(site.fallbackTitle)}"></div>
+            <div class="field" style="margin-bottom:12px;"><label>底部版權說明（左）</label><input type="text" id="s-fallbackNote" value="${escapeHtml(site.fallbackNote)}"></div>
+            <div class="field"><label>底部版權說明（右）</label><input type="text" id="s-fallbackDisclaimer" value="${escapeHtml(site.fallbackDisclaimer)}"></div>
+          </div>
+        `;
+
+        ["title", "brandTitle", "brandSubtitle", "editionLabel", "browseHint", "fallbackTitle", "fallbackNote", "fallbackDisclaimer"].forEach((k) => {
+          document.getElementById(`s-${k}`).addEventListener("input", (e) => {
+            site[k] = e.target.value;
+            markDirty(true);
+          });
+        });
+        document.getElementById("s-showPaletteLabel").addEventListener("change", (e) => {
+          site.showPaletteLabel = e.target.checked;
+          markDirty(true);
+        });
+      }
+
+      function renderAll() {
+        renderSidebar();
+        if (state.activeNav === "volumes") renderVolumeEditor();
+        else if (state.activeNav === "environment") renderEnvironmentEditor();
+        else renderSiteEditor();
+      }
+
+      // --- Global Event Wiring ---
+      document.querySelectorAll(".nav-tab").forEach((tab) => {
+        tab.addEventListener("click", () => {
+          state.activeNav = tab.dataset.nav;
+          renderAll();
+        });
+      });
+
+      compressSelect.value = Store.getCompressionPresetKey();
+      compressSelect.addEventListener("change", () => {
+        Store.setCompressionPresetKey(compressSelect.value);
+        showToast(`圖片壓縮模式已切換為：${Store.COMPRESSION_PRESETS[compressSelect.value].label}`);
+      });
+
+      btnAddVolume.addEventListener("click", () => {
+        const nextNum = state.data.books.length + 1;
+        const newBook = Store.normalizeBook({
+          id: `volume-${Date.now().toString(36).slice(-4)}`,
+          title: `New Volume ${nextNum}`,
+          roman: Store.toRoman(nextNum),
+          discipline: "Studio monograph",
+          note: "An original volume added from the admin studio.",
+          deck: "Customize the cover image, binding colors, and up to eight interior pages from the editor.",
+          color: "#23394d",
+          foil: "#e6b87d",
+          palette: Store.derivePaletteFromColor("#23394d", "#e6b87d")
+        }, nextNum - 1);
+        state.data.books.push(newBook);
+        state.selectedBookIndex = state.data.books.length - 1;
+        state.activeNav = "volumes";
+        state.activeSubtab = "cover";
+        markDirty(true);
+        renderAll();
+        showToast("已新增一本新卷冊", "success");
+      });
+
+      btnPublish.addEventListener("click", async () => {
+        if (state.publishing) return;
+        state.publishing = true;
+        btnPublish.disabled = true;
+        publishLabel.textContent = "發佈中…";
+        try {
+          const result = await Store.saveBook(state.data, {
+            onProgress: ({ current, total }) => {
+              publishLabel.textContent = `上傳圖片 ${current}/${total}…`;
+            }
+          });
+          state.data = result.data;
+          markDirty(false);
+          showToast("已成功發佈！所有裝置前台將自動同步更新", "success");
+          renderAll();
+        } catch (err) {
+          if (err.code === "UNAUTHORIZED") {
+            openAuthModal("管理員密碼驗證失敗，請重新輸入");
+          } else {
+            showToast(err.message || "發佈失敗", "error");
+          }
+        } finally {
+          state.publishing = false;
+          btnPublish.disabled = false;
+          publishLabel.textContent = "發佈變更";
+        }
+      });
+
+      btnPreview.addEventListener("click", () => {
+        const book = state.data.books[state.selectedBookIndex];
+        const query = book ? `/?volume=${encodeURIComponent(book.id)}` : "/";
+        window.open(query, "_blank", "noopener");
+      });
+
+      btnExport.addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `working-volumes-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("已下載 JSON 備份檔", "success");
+      });
+
+      btnImport.addEventListener("click", () => inputImportJson.click());
+      inputImportJson.addEventListener("change", async () => {
+        const file = inputImportJson.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          if (!parsed || !Array.isArray(parsed.books) || parsed.books.length === 0) {
+            throw new Error("JSON 檔案格式不正確（缺少 books 陣列）");
+          }
+          state.data = Store.normalizeCollection(parsed);
+          state.selectedBookIndex = 0;
+          markDirty(true);
+          renderAll();
+          showToast("已匯入 JSON 備份，請點擊「發佈變更」寫入雲端（內嵌圖片會自動逐張上雲）", "success");
+        } catch (err) {
+          showToast(err.message || "匯入 JSON 失敗", "error");
+        } finally {
+          inputImportJson.value = "";
+        }
+      });
+
+      btnReset.addEventListener("click", async () => {
+        if (!confirm("確定要還原成初始 7 冊 Working Volumes 預設範本嗎？所有自訂變更都會被覆蓋。")) return;
+        try {
+          const res = await Store.resetBook();
+          state.data = res.data;
+          state.selectedBookIndex = 0;
+          markDirty(false);
+          renderAll();
+          showToast("已還原為初始預設範本", "success");
+        } catch (err) {
+          if (err.code === "UNAUTHORIZED") openAuthModal("請輸入管理員密碼");
+          else showToast(err.message || "還原失敗", "error");
+        }
+      });
+
+      btnLogout.addEventListener("click", () => {
+        Store.setAdminPassword("");
+        openAuthModal("已登出，請重新輸入管理員密碼");
+      });
+
+      authForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        authError.textContent = "";
+        const pwd = authPasswordInput.value;
+        const res = await Store.verifyAdminPassword(pwd);
+        if (res.ok) {
+          closeAuthModal();
+          showToast("管理員驗證成功", "success");
+        } else {
+          authError.textContent = res.error || "密碼不正確";
+          authPasswordInput.select();
+        }
+      });
+
+      window.addEventListener("beforeunload", (e) => {
+        if (state.dirty) {
+          e.preventDefault();
+          e.returnValue = "";
+        }
+      });
+
+      // Boot admin studio
+      async function init() {
+        const loaded = await Store.loadBookParallel();
+        state.health = loaded.health;
+        state.data = loaded.data;
+        updateStatusBadge();
+        renderAll();
+
+        if (state.health.authRequired) {
+          const saved = Store.getAdminPassword();
+          if (!saved) {
+            openAuthModal();
+          } else {
+            const check = await Store.verifyAdminPassword(saved);
+            if (!check.ok) {
+              Store.setAdminPassword("");
+              openAuthModal();
+            }
+          }
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
