@@ -3905,21 +3905,30 @@
         sheenColor: new THREE.Color(book.foil),
         transparent: true
       });
-      const coverArt = new THREE.MeshPhysicalMaterial({
-        map: coverTexture,
-        normalMap: clothSurfaceMaps.normal,
-        normalScale: new THREE.Vector2(0.28, 0.28),
-        roughnessMap: clothSurfaceMaps.roughness,
-        bumpMap: clothBumpTexture,
-        bumpScale: 0.0035,
-        roughness: 0.92,
-        metalness: 0.035,
-        clearcoat: 0.06,
-        clearcoatRoughness: 0.72,
-        sheen: 0.26,
-        sheenRoughness: 0.78,
-        transparent: true
-      });
+      const hasLoadedCoverImage = Boolean(book.coverImage && imageCache.get(book.coverImage));
+      const coverArt = hasLoadedCoverImage
+        ? new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            map: coverTexture,
+            transparent: true,
+            toneMapped: false,
+            fog: false
+          })
+        : new THREE.MeshPhysicalMaterial({
+            map: coverTexture,
+            normalMap: clothSurfaceMaps.normal,
+            normalScale: new THREE.Vector2(0.28, 0.28),
+            roughnessMap: clothSurfaceMaps.roughness,
+            bumpMap: clothBumpTexture,
+            bumpScale: 0.0035,
+            roughness: 0.92,
+            metalness: 0.035,
+            clearcoat: 0.06,
+            clearcoatRoughness: 0.72,
+            sheen: 0.26,
+            sheenRoughness: 0.78,
+            transparent: true
+          });
       const foilArt = new THREE.MeshPhysicalMaterial({
         color: book.foil,
         map: foilTexture,
@@ -3965,20 +3974,30 @@
         polygonOffsetFactor: -2,
         side: THREE.DoubleSide
       });
-      const backArt = new THREE.MeshPhysicalMaterial({
-        map: backCoverTexture,
-        normalMap: clothSurfaceMaps.normal,
-        normalScale: new THREE.Vector2(0.28, 0.28),
-        roughnessMap: clothSurfaceMaps.roughness,
-        bumpMap: clothBumpTexture,
-        bumpScale: 0.0035,
-        roughness: 0.96,
-        metalness: 0.025,
-        sheen: 0.25,
-        sheenRoughness: 0.8,
-        transparent: true,
-        side: THREE.DoubleSide
-      });
+      const hasLoadedBackImage = Boolean(book.backCoverImage && imageCache.get(book.backCoverImage));
+      const backArt = hasLoadedBackImage
+        ? new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            map: backCoverTexture,
+            transparent: true,
+            side: THREE.DoubleSide,
+            toneMapped: false,
+            fog: false
+          })
+        : new THREE.MeshPhysicalMaterial({
+            map: backCoverTexture,
+            normalMap: clothSurfaceMaps.normal,
+            normalScale: new THREE.Vector2(0.28, 0.28),
+            roughnessMap: clothSurfaceMaps.roughness,
+            bumpMap: clothBumpTexture,
+            bumpScale: 0.0035,
+            roughness: 0.96,
+            metalness: 0.025,
+            sheen: 0.25,
+            sheenRoughness: 0.8,
+            transparent: true,
+            side: THREE.DoubleSide
+          });
       const backFoilArt = new THREE.MeshPhysicalMaterial({
         color: book.foil,
         map: backFoilTexture,
@@ -4009,17 +4028,13 @@
       });
       const frontEndpaperArtTexture = makeFrontEndpaperArtTexture(book);
       const frontEndpaperMaterial = frontEndpaperArtTexture
-        ? new THREE.MeshPhysicalMaterial({
+        ? new THREE.MeshBasicMaterial({
             color: 0xffffff,
             map: frontEndpaperArtTexture,
-            bumpMap: paperFaceTexture,
-            bumpScale: 0.0005,
-            roughness: 0.88,
-            metalness: 0,
-            sheen: 0.015,
-            sheenRoughness: 1,
             side: THREE.DoubleSide,
-            transparent: true
+            transparent: true,
+            toneMapped: false,
+            fog: false
           })
         : endpaperMaterial;
       const foreEdgeMaterial = new THREE.MeshPhysicalMaterial({
@@ -4058,17 +4073,21 @@
       const pageMaterial = createFadeMaterial(shared.page);
       const headbandMaterial = createFadeMaterial(shared.headband);
       const interiorPageMaterials = interiorPageTextures.map((texture) => {
+        if (texture.userData?.isArtwork) {
+          return new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            map: texture,
+            side: THREE.FrontSide,
+            transparent: true,
+            toneMapped: false,
+            fog: false
+          });
+        }
         const material = createFadeMaterial(shared.pageSheet);
         material.map = texture;
         material.bumpMap = paperFaceTexture;
-        if (texture.userData?.isArtwork) {
-          material.color.setHex(0xffffff);
-          material.bumpScale = 0.0005;
-          material.roughness = 0.88;
-        } else {
-          material.bumpScale = 0.0012;
-          material.roughness = 0.96;
-        }
+        material.bumpScale = 0.0012;
+        material.roughness = 0.96;
         material.side = THREE.FrontSide;
         material.needsUpdate = true;
         return material;
